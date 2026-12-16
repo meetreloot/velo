@@ -1,0 +1,344 @@
+const byId = id => document.getElementById(id);
+const send = action => window.ipc.postMessage(action);
+
+document.querySelector('header').onmousedown = event => {
+  if (event.target.closest('button')) return;
+  if (event.detail === 2) return send("max");
+  if (event.button === 0 && !event.target.closest('button')) send('drag');
+};
+const panel = byId('preferences');
+const inputs = [...panel.querySelectorAll('label input')];
+const tabs = panel.querySelectorAll('[data-tab]');
+const query = byId('query');
+const statusLine = byId('status');
+let stored = '{{BITS}}';
+let pending = null;
+const bits = () => `${Number(inputs[0].checked)}00${Number(inputs[1].checked)}`;
+
+function selectTab(name) {
+  for (const tab of tabs) {
+    const active = tab.dataset.tab === name;
+    tab.classList.toggle('active', active);
+    byId(tab.dataset.tab).hidden = !active;
+  }
+}
+for (const tab of tabs) tab.onclick = () => selectTab(tab.dataset.tab);
+query.oninput = () => {
+  selectTab('extensions');
+  const text = query.value.trim().toLowerCase();
+  const matches = inputs.map(input => {
+    const card = input.parentElement;
+    card.hidden = !card.textContent.toLowerCase().includes(text);
+    return !card.hidden;
+  });
+  const headings = panel.querySelectorAll('h2');
+  headings[0].hidden = byId('note').hidden = !matches[0];
+  headings[1].hidden = !matches[1];
+  byId('empty').hidden = matches.some(Boolean);
+};
+
+function navigate(tab) {
+  if (pending !== null) return;
+  const open = Boolean(tab);
+  if (open) {
+    inputs.forEach((input, index) => input.checked = stored[index * 3] === '1');
+    query.value = '';
+    query.oninput();
+    selectTab(tab);
+    statusLine.textContent = 'Готово';
+  } else if (bits() !== stored && !confirm('Закрыть без сохранения изменений?')) return;
+  panel.hidden = !open;
+  document.querySelector('main').hidden = open;
+  byId('caption').textContent = open ? 'Настройки Velo' : 'Velo';
+  send(open ? 'settings' : 'home');
+}
+byId('close').onclick = () => panel.hidden ? send('close') : navigate();
+byId('back').onclick = () => navigate();
+byId('min').onclick = () => send('min');
+byId('max').onclick = () => send('max');
+byId('community').onclick = () => send('github');
+byId('about').onclick = () => navigate('info');
+byId('settings').onclick = () => navigate('extensions');
+for (const input of inputs) input.onchange = () => {
+  statusLine.textContent = bits() === stored ? 'Готово' : 'Есть несохранённые изменения';
+};
+byId('save').onclick = () => {
+  pending = bits();
+  byId('save').disabled = true;
+  statusLine.textContent = 'Сохранение…';
+  send('save:' + pending);
+};
+function saved(ok) {
+  if (ok) { stored = pending; if (stored[0] === "0") results.clear(); }
+  pending = null;
+  byId('save').disabled = false;
+  statusLine.textContent = !ok ? 'Ошибка записи настроек' :
+    bits() === stored ? 'Сохранено' : 'Есть несохранённые изменения';
+}
+
+for (const direction of ['n','s','e','w','ne','nw','se','sw']) {
+  const edge = document.createElement('div');
+  edge.className = 'edge ' + direction;
+  edge.style.cursor = direction + '-resize';
+  edge.onmousedown = event => {
+    if (event.button === 0) send('resize:' + direction);
+  };
+  document.body.append(edge);
+}
+
+const manager = byId('manager');
+const menu = document.querySelector('main');
+const options = byId('options');
+const results = new Map();
+const switches = [...options.querySelectorAll('input')];
+byId('launch').onclick = () => {
+  menu.hidden = true;
+  manager.hidden = false;
+  send('manager');
+  showLibrary(false);
+};
+byId('home').onclick = () => {
+  manager.hidden = true;
+  menu.hidden = false;
+  send('home');
+};
+byId('install').onclick = () => send('pkg:install');
+byId('cancel').onclick = () => options.close();
+function editPackage(item) {
+  byId('name').textContent = `${item.manifest.name} · ${item.manifest.version}`;
+  byId('editError').textContent = '';
+  switches[0].parentElement.hidden = !item.runnable;
+  const fields = byId('fields');
+  fields.replaceChildren();
+  const controls = item.manifest.settings.map(setting => {
+    const row = document.createElement('label');
+    row.className = 'card';
+    row.textContent = setting.title || setting.key;
+    if (setting.description) {
+      const help = document.createElement('small');
+      help.textContent = setting.description;
+      row.append(help);
+    }
+    const input = document.createElement(setting.type === 'select' ? 'select' : 'input');
+    const value = Object.hasOwn(item.values ?? {}, setting.key) ? item.values[setting.key] : setting.default;
+    if (setting.type === 'boolean') {
+      input.type = 'checkbox';
+      input.checked = value;
+    } else {
+      if (setting.type === 'select') {
+        for (const choice of setting.options) input.add(new Option(choice, choice));
+      } else if (setting.type === 'slider') {
+        input.type = 'range';
+        input.min = setting.min;
+        input.max = setting.max;
+        const number = document.createElement('output');
+        number.textContent = value;
+        input.oninput = () => number.textContent = input.value;
+        row.append(number);
+      } else input.type = ({string:'text',color:'color'})[setting.type] || 'number';
+      input.value = value;
+    }
+    row.append(input);
+    fields.append(row);
+    return [setting.key, input];
+  });
+  switches.forEach((input, i) => input.checked = item.flags[i + 1] === '1');
+  byId('apply').onclick = () => {
+    const flags = item.flags[0] + Number(switches[0].checked) + '00';
+    const values = Object.fromEntries(controls.map(([key, input]) => [key,
+      input.type === 'checkbox' ? input.checked : ['range','number'].includes(input.type) ? input.valueAsNumber : input.value]));
+    send(`pkg:edit:${item.name}:${JSON.stringify([flags, values])}`);
+  };
+  options.showModal();
+}
+function packagesChanged(result) {
+  if (options.open && typeof result === 'string') {
+    byId('editError').textContent = result;
+    return;
+  }
+  options.close();
+  byId('error').textContent = typeof result === 'string' ? result : '';
+  if (!Array.isArray(result)) return;
+  const names = new Set(result.map(item => item.name));
+  for (const key of results.keys()) if (!names.has(key)) results.delete(key);
+  const enabled = stored[0] === '1';
+  const count = result.filter(item => item.flags?.[0] === '1').length;
+  byId('counter').textContent = enabled ? `Включено: ${count} из ${result.length}` : 'Расширения отключены в настройках';
+  byId('blank').hidden = result.length !== 0;
+  const list = byId('list');
+  list.replaceChildren();
+  for (const item of result) {
+    const card = byId('package').content.cloneNode(true);
+    card.querySelector('strong').textContent = item.manifest?.name ?? item.name;
+    card.querySelector('small').textContent = item.error ?? `${item.manifest.version} · ${item.manifest.id} · ${item.manifest.architecture || "Windows"}`;
+    if (item.manifest) {
+      const m = item.manifest;
+      const meta = card.querySelector('small');
+      meta.textContent = [meta.textContent, m.author, m.category, m.description].filter(Boolean).join(' · ');
+      const conflicts = result.filter(other => other !== item && other.flags?.[0] === '1' &&
+        Object.entries(m.desktop).some(([key, v]) => other.manifest && other.manifest.desktop[key] === !v));
+      if (conflicts.length) meta.textContent += ' · Разные параметры: ' + conflicts.map(c => c.manifest.name).join(', ');
+    }
+    const toggle = card.querySelector('input');
+    toggle.checked = enabled && item.flags?.[0] === '1';
+    toggle.disabled = !enabled || !!item.error;
+    card.querySelector('.edit').disabled = !!item.error;
+    const run = card.querySelector('.run');
+    run.disabled = !toggle.checked || !item.runnable;
+    run.onclick = () => send('pkg:run:' + item.name);
+    if (Object.keys(item.manifest?.desktop ?? {}).length) {
+      const preset = document.createElement('button');
+      preset.textContent = 'Профиль';
+      preset.disabled = !toggle.checked;
+      preset.onclick = () => showLibrary(false, item.manifest);
+      run.before(preset);
+      run.hidden = !item.runnable;
+    }
+    const output = card.querySelector('output');
+    const signature = JSON.stringify([item.manifest, item.values]);
+    if (!toggle.checked || results.get(item.name)?.signature !== signature) results.delete(item.name);
+    if (item.output !== undefined || item.failure) {
+      results.set(item.name, {signature, text: item.failure ? `Ошибка: ${item.failure}` : item.output});
+    }
+    output.textContent = results.get(item.name)?.text ?? (!item.runnable && !item.error && !run.hidden ? 'Исходники без main.wasm' : '');
+    output.hidden = !output.textContent;
+    toggle.onchange = () => {
+      const flags = Number(toggle.checked) + item.flags.slice(1);
+      toggle.checked = !toggle.checked;
+      send(`pkg:${flags}:${item.name}`);
+    };
+    card.querySelector('.edit').onclick = () => editPackage(item);
+    card.querySelector('.remove').onclick = () => {
+      if (confirm(`Удалить «${item.name}» из Velo?`)) send('pkg:remove:' + item.name);
+    };
+    list.append(card);
+  }
+  filterPackages();
+}
+
+if (stored[0] === '1') send('pkg:startup');
+
+function filterPackages() {
+  const q = byId('findPackage').value.trim().toLowerCase();
+  for (const card of byId('list').children) card.hidden = !card.textContent.toLowerCase().includes(q);
+}
+byId('findPackage').oninput = filterPackages;
+let lastState;
+let profile = null;
+function showLibrary(library, preset = null) {
+  profile = preset;
+  byId('layout').hidden = true;
+  byId('layoutTab').setAttribute('aria-pressed', false);
+  byId('group').value = '';
+  byId('filter').value = '';
+  byId('modified').setAttribute('aria-pressed', false);
+  byId('profile').textContent = preset ? `Профиль «${preset.name}» · выберите изменения ниже` : '';
+  byId('shellRows').replaceChildren();
+  byId('personalize').hidden = library;
+  for (const id of ['library', 'install', 'counter']) byId(id).hidden = !library;
+  byId('desktopTab').setAttribute('aria-pressed', !library);
+  byId('libraryTab').setAttribute('aria-pressed', library);
+  send(library ? 'pkg:list' : 'shell:read');
+}
+byId('desktopTab').onclick = () => showLibrary(false);
+byId('libraryTab').onclick = () => showLibrary(true);
+byId('system').onclick = () => send('taskbar-settings');
+byId('refresh').onclick = () => send('shell:read');
+function shellRequest(action) {
+  for (const control of byId('shellRows').querySelectorAll('button,input')) control.disabled = true;
+  byId('shellStatus').textContent = 'Применение…';
+  send('shell:' + action);
+}
+function shellChanged(state) {
+  const rows = byId('shellRows');
+  rows.replaceChildren();
+  lastState = state;
+  const group = byId('group');
+  const q = byId('filter').value.trim().toLowerCase();
+  const changed = byId('modified').getAttribute('aria-pressed') === 'true';
+  const keys = state.order.filter(key => state[key]);
+  const groups = [...new Set(keys.map(key => state[key].group))];
+  if (group.length === 1) for (const name of groups) group.add(new Option(name, name));
+  byId('resetAll').disabled = !keys.some(key => state[key].backup);
+  let previous;
+  for (const key of keys) {
+    const current = state[key];
+    const {title, hint: description} = current;
+    if (group.value && current.group !== group.value || changed && !current.backup ||
+        ![title, description, current.group].join(' ').toLowerCase().includes(q)) continue;
+    if (previous !== current.group) {
+      previous = current.group;
+      const heading = document.createElement('h2');
+      heading.textContent = previous;
+      rows.append(heading);
+    }
+    const label = document.createElement('label');
+    label.textContent = title;
+    const hint = document.createElement('small');
+    hint.textContent = current.error ?? description;
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !!current.on;
+    input.disabled = !!current.error;
+    input.onchange = () => shellRequest(`${key}:${input.checked ? 'on' : 'off'}`);
+    label.append(hint, input);
+    rows.append(label);
+    const wanted = profile?.desktop[key];
+    if (typeof wanted === 'boolean' && !current.error) {
+      const apply = document.createElement('button');
+      apply.textContent = wanted === current.on ? 'Совпадает с профилем' :
+        `По профилю: ${wanted ? 'включить' : 'выключить'}`;
+      apply.disabled = wanted === current.on;
+      apply.onclick = () => shellRequest(`${key}:${wanted ? 'on' : 'off'}`);
+      rows.append(apply);
+    }
+    if (current.backup) {
+      const restore = document.createElement('button');
+      restore.textContent = 'Вернуть исходное значение';
+      restore.onclick = () => shellRequest(`${key}:restore`);
+      rows.append(restore);
+    }
+  }
+  byId('shellStatus').textContent = state.error || (rows.children.length ? '' : 'Ничего не найдено');
+}
+function filterRows() { if (lastState) shellChanged(lastState); }
+byId('group').onchange = byId('filter').oninput = filterRows;
+byId('modified').onclick = event => {
+  const btn = event.currentTarget;
+  btn.setAttribute('aria-pressed', btn.getAttribute('aria-pressed') !== 'true');
+  filterRows();
+};
+byId('resetAll').onclick = () => {
+  if (confirm('Вернуть исходные значения всех параметров Windows, включая скрытые фильтром?')) shellRequest('restore');
+};
+for (const btn of document.querySelectorAll('[data-open]')) btn.onclick = () => send(btn.dataset.open);
+document.addEventListener('keydown', e => {
+  if (options.open || manager.hidden) return;
+  if (e.key === 'Escape') byId('home').click();
+  if (e.ctrlKey && e.code === 'KeyF') {
+    e.preventDefault();
+    byId(!byId('layout').hidden ? 'windows' : byId('library').hidden ? 'filter' : 'findPackage').focus();
+  }
+});
+byId('layoutTab').onclick = () => {
+  for (const id of ['library','personalize','install','counter']) byId(id).hidden = true;
+  for (const id of ['desktopTab','libraryTab','layoutTab']) byId(id).setAttribute('aria-pressed', id === 'layoutTab');
+  byId('layout').hidden = false;
+  send('layout:list');
+};
+const windowsList = byId('windows');
+for (const btn of document.querySelectorAll('[data-zone]')) {
+  btn.onclick = () => send(`layout:${btn.dataset.zone}:${windowsList.value}`);
+}
+byId('snapshot').onclick = () => send('layout:save');
+byId('restoreLayout').onclick = () => send('layout:restore');
+byId('reloadWindows').onclick = () => send('layout:list');
+function layoutChanged(data) {
+  windowsList.replaceChildren();
+  data.titles.forEach((title,i) => windowsList.add(new Option(title,i)));
+  if (data.selected !== undefined) windowsList.selectedIndex = data.selected;
+  for (const btn of document.querySelectorAll('[data-zone]')) btn.disabled = !data.titles.length;
+  byId('restoreLayout').disabled = !data.saved;
+  byId('layoutStatus').textContent = data.op === 'list' ? `Доступно окон: ${data.titles.length}` :
+    data.count ? `Обработано окон: ${data.count}` : 'Нет подходящих окон или действие недоступно.';
+}

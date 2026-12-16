@@ -1,0 +1,94 @@
+name: Velo Windows x64
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test, build and verify Windows packages
+    runs-on: windows-2022
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+    env:
+      CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check UI
+        run: |
+          node --check ui/app.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm install --no-save --no-package-lock --ignore-scripts jsdom@26.1.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/ui.cjs
+      - name: Read Cargo version
+        id: metadata
+        run: |
+          $meta = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
+          $version = $meta.packages[0].version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected version X.Y.Z in Cargo.toml' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Rust tests
+        run: cargo test
+      - name: Build optimized executable
+        run: cargo build --release --locked
+      - name: Package and smoke-test both distributions
+        run: ./installer/package.ps1 -Version '${{ steps.metadata.outputs.version }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velo-${{ steps.metadata.outputs.version }}-x64
+          path: release/*
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: velo-release-${{ needs.build.outputs.version }}
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Velo-${{ needs.build.outputs.version }}-x64
+          path: release
+      - name: Publish both assets at the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          setup="Velo-$VERSION-Setup-x64.exe"
+          portable="Velo-$VERSION-Portable-x64.zip"
+          test -s "$setup" && test -s "$portable" || exit 1
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo '::error::Release already exists. Bump the version in Cargo.toml before publishing again.'
+            exit 1
+          fi
+          {
+            echo '### Windows 10 / 11 · x64'
+            echo '- **Setup.exe** — установка для текущего пользователя.'
+            echo '- **Portable.zip** — распакуйте в доступную для записи папку и запустите velo.exe.'
+            echo 'Требуется [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).'
+            echo
+            echo '### SHA-256'
+            echo '```'
+            sha256sum "$setup" "$portable"
+            echo '```'
+          } > ../notes.md
+          gh release create "v$VERSION" "$setup" "$portable" --target "$GITHUB_SHA" \
+            --title "Velo $VERSION · Windows x64" --notes-file ../notes.md --generate-notes
