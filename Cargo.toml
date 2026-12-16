@@ -3,6 +3,8 @@ name = "velo"
 version = "0.2.0"
 edition = "2021"
 publish = false
+# examples/ contains Velo packages, not standalone Rust binaries.
+autoexamples = false
 
 [target.'cfg(windows)'.dependencies]
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
