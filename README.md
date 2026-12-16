@@ -1,65 +1,46 @@
-![Velo](https://i.postimg.cc/SsgGLQQj/image-b8c88b84.jpg)
+<p align="center">
+  <img src="https://i.postimg.cc/SsgGLQQj/image-b8c88b84.jpg" alt="Velo" width="100%">
+</p>
 
-# Velo · Персонализация Windows
+<h1 align="center">Velo</h1>
+<p align="center">Customize your Windows desktop without keeping another app running.</p>
 
-**Windows 10 / 11** · Rust + WebView2 · [Документация расширений](DOCS.md) · [Профиль «Фокус»](examples/focus.velo)
+<p align="center">
+  <a href="https://github.com/meetreloot/velo/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/meetreloot/velo?style=flat-square&color=4cc2ff"></a>
+  <img alt="Windows 10 and 11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4?style=flat-square">
+  <img alt="Built with Rust" src="https://img.shields.io/badge/Built_with-Rust-CE422B?style=flat-square&logo=rust&logoColor=white">
+  <img alt="WebAssembly extensions" src="https://img.shields.io/badge/Extensions-WebAssembly-654FF0?style=flat-square&logo=webassembly&logoColor=white">
+</p>
 
-Velo собирает настройки панели задач и оформления в одном окне. Идея модулей вдохновлена Windhawk, но Velo работает через параметры Windows и не внедряет код в Explorer. Моды Windhawk напрямую не поддерживаются.
+<p align="center">
+  <a href="https://github.com/meetreloot/velo/releases/latest"><strong>Download</strong></a> ·
+  <a href="DOCS.md">Extension guide (RU)</a> ·
+  <a href="https://github.com/meetreloot/velo/issues">Report an issue</a>
+</p>
 
-## Первый запуск
+## Features
 
-1. Откройте **Настроить Windows → Windows**. Velo прочитает текущие настройки.
-2. Выберите раздел, найдите нужный параметр через Ctrl+F и переключите его. Фильтр «Изменённые» показывает параметры с резервной копией.
-3. Для готового набора откройте **Расширения → загрузка**, выберите `examples/focus.velo` и нажмите **Профиль**. Примените нужные рекомендации по отдельности.
+- **Taskbar & desktop** — adjust icon alignment, grouping, clock seconds, transparency, and more.
+- **File Explorer** — show file extensions, change the start folder, or switch to compact view.
+- **Window layouts** — pin, center, and tile windows. Save and restore a layout during your session.
+- **Extensions** — import `.velo` profiles or run sandboxed WebAssembly modules.
+- **Undo changes** — filter modified settings and restore their original values individually or all at once.
 
-Изменения сохраняются для текущей учётной записи независимо от запуска Velo. Часть настроек зависит от версии Explorer и системных политик. Если оформление не обновилось, выйдите из учётной записи и войдите снова.
+## Get started
 
-**Откат:** под изменённым параметром нажмите «Вернуть исходное значение». Velo хранит исходные значения в `%LOCALAPPDATA%\Velo\shell-*.json` до восстановления. Удаление профиля или самой программы не отменяет системные изменения. Не удаляйте резервные копии до отката.
+Choose a package from the [latest release](https://github.com/meetreloot/velo/releases/latest):
 
-## Сборка
+| Package | How to use it |
+| --- | --- |
+| **Setup x64** | Run the installer for your Windows account. |
+| **Portable x64** | Extract the ZIP to a writable folder and run `velo.exe`. Keep `portable.flag` beside it. |
 
-Нужны Rust stable MSVC, Visual Studio Build Tools с C++ и Windows SDK, Microsoft Edge WebView2 Runtime.
+Both editions require the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The interface is currently in Russian.
 
-```powershell
-cargo test
-cargo build --release
-.\target\release\velo.exe
-```
+> **Before uninstalling:** Windows settings persist after Velo closes. To undo them, use **Восстановить всё** before removing Velo or its data folder.
 
-Интерфейс встроен в EXE. Node.js и отдельный сервер не нужны. Для разработки — `cargo run`.
+## Extensions
 
-## Потребление памяти
+Try the [Focus profile](examples/focus.velo) to hide the taskbar automatically, simplify its buttons, and switch to a dark theme. Import it under **Расширения → Профиль** and choose which changes to apply.
 
-Один WebView2, событийный цикл без постоянного опроса, нет отдельной службы. Цель — небольшой расход памяти. Сравнение с Windhawk требует замеров всей группы процессов, включая WebView2, на одной машине.
-
-## Velo Portable
-
-Распакуйте архив **Velo-<версия>-Portable-x64.zip** из успешной сборки GitHub Actions в доступный для записи каталог. Запускайте `velo.exe` из распакованной папки. Для собственной сборки создайте рядом с EXE пустой `portable.flag` перед запуском. Режим указан рядом с номером версии.
-
-| Данные | Обычный режим | Portable |
-|---|---|---|
-| Настройки и расширения | `%LOCALAPPDATA%\Velo` | `data\` рядом с EXE |
-| Копии параметров Windows | `shell-*.json` в папке данных | `data\backups\<профиль>\` по имени ПК, домену и пользователю |
-| Профиль WebView2 | `WebView2\` в папке данных | `data\WebView2\` |
-
-Для переноса закройте Velo. Режимы не синхронизируются автоматически. Не публикуйте свою папку `data`. При смене имени компьютера или учётной записи путь отката меняется. **Portable не отменяет системные изменения при выходе.** WebView2 Runtime остаётся необходимым.
-
-## Возможности 0.2
-
-- [x] Панель задач: кнопка поиска, группировка, секунды, значки событий, анимации и дополнительные экраны.
-- [x] Проводник: скрытые файлы, расширения, миниатюры, домашняя страница, компактность, флажки, отдельный процесс, строка состояния, недавние файлы и частые папки.
-- [x] Рабочий стол: значки, тени текста, выделение и быстрые ссылки на системные настройки обоев, тем и дисплеев.
-- [x] Окна: выбор по названию, центрирование, четыре половины рабочей области, закрепление и восстановление расположения в пределах сеанса.
-- [x] Восстановление всех доступных параметров Windows с резервной копией, даже если включён фильтр. Внешние настройки, открытые по ссылкам ↗, откатываются отдельно в Windows.
-- [x] Фильтрация пакетов, предупреждения о разных значениях в профилях и новые типы полей. Подробности в [DOCS.md](DOCS.md).
-
-Параметры реестра не гарантируют немедленного обновления оболочки. Для отсутствующих значений отображаются предполагаемые стандартные состояния. Для расположения нужны обычные несвёрнутые окна с заголовком; некоторые программы ограничивают перемещение и размеры. Снимок не запускает закрытые программы. Закрепление сохраняется у окна до открепления или его закрытия.
-
-## Публикация версии
-
-После слияния PR: **Actions → Velo Windows x64 → Run workflow → main**. Версия берётся из `Cargo.toml`. Для каждого нового выпуска увеличивайте её до запуска. PR и ручные запуски на других ветках только проверяют сборку. Релиз создаётся для проверенного коммита `main` с тегом `vX.Y.Z` и двумя файлами:
-
-- `Velo-X.Y.Z-Setup-x64.exe` — мастер установки без прав администратора, ярлыки и деинсталлятор.
-- `Velo-X.Y.Z-Portable-x64.zip` — готовая к распаковке версия, без установщика.
-
-SHA-256 публикуются в описании релиза. Сборка не подписана сертификатом издателя. Для публикации политики репозитория должны разрешать `GITHUB_TOKEN` запись в Contents.
+Velo uses its own package format. Windhawk mods are not compatible. See the [extension guide](DOCS.md) to create your own.
