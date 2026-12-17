@@ -2303,7 +2303,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2949,7 +2949,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "wasmi",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
  "winit",
  "winreg",
  "wry",
