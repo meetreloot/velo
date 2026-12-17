@@ -82,8 +82,7 @@ pub fn run(bytes: &[u8], settings: Vec<Value>) -> Result<String, String> {
         })
         .map_err(|e| e.to_string())?;
     let instance = linker
-        .instantiate(&mut store, &module)
-        .and_then(|pre| pre.start(&mut store))
+        .instantiate_and_start(&mut store, &module)
         .map_err(|e| e.to_string())?;
     let entry = instance
         .get_typed_func::<(), i32>(&store, "velo_run")
