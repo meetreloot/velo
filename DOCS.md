@@ -6,7 +6,7 @@ Packages are built with the **Velo CLI** (`@velo-cli-rust/cli`, Bun only — no 
 
 ## The CLI
 
-Install [Bun](https://bun.sh), then from the repository's `cli` directory run `bun link` — this registers the `velo` command globally through Bun. Without linking, every command also works as `bun cli/src/index.ts <command>`.
+Install [Bun](https://bun.sh), then run `bun install -g @velo-cli-rust/cli` — this registers the `velo` command globally. From a repository checkout, every command also works as `bun cli/src/index.ts <command>` without installing.
 
 | Command | What it does |
 |---|---|
