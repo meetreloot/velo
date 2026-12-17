@@ -58,7 +58,7 @@ test("module flow: init, build, pack (requires wasm32-unknown-unknown)", () => {
   expect(build(dir)).toBe(true);
   const out = pack(dir);
   expect(verifyPackage(new Uint8Array(readFileSync(out))).status).toBe("unsigned");
-});
+}, 120000); // rustc can be slow on cold CI runners
 
 test("pack rejects unknown desktop keys", () => {
   const dir = join(work, "bad-manifest");
