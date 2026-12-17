@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// @velo-cli/cli — the Velo extension toolchain. Runs on Bun only, no npm.
+// @velo-cli-rust/cli — the Velo extension toolchain. Runs on Bun only, no npm.
 import { readFileSync } from "node:fs";
 import { build, init, pack, sign, verifyPackage } from "./commands";
 import { keygen } from "./keys";

@@ -2,11 +2,11 @@
 
 `.velo` is a ZIP (Store or Deflate) with files at the root, no outer folder. [Ready-made example](examples/focus.velo) · [Sources](examples/focus).
 
-Packages are built with the **Velo CLI** (`@velo-cli/cli`, Bun only — no npm). The required flow is `init → build → sign → pack`; unsigned packages still install, but Velo asks for an explicit risk confirmation before enabling or running them.
+Packages are built with the **Velo CLI** (`@velo-cli-rust/cli`, Bun only — no npm). The required flow is `init → build → sign → pack`; unsigned packages still install, but Velo asks for an explicit risk confirmation before enabling or running them.
 
 ## The CLI
 
-Install [Bun](https://bun.sh), then from the repository's `cli` directory run `bun link` — this registers the `velo` command globally through Bun. Without linking, every command also works as `bun cli/src/index.ts <command>`.
+Install [Bun](https://bun.sh), then run `bun install -g @velo-cli-rust/cli` — this registers the `velo` command globally. From a repository checkout, every command also works as `bun cli/src/index.ts <command>` without installing.
 
 | Command | What it does |
 |---|---|
