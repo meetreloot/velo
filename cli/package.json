@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "description": "Velo extension toolchain: scaffold, build, sign and pack .velo packages. Bun only, no npm.",
   "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meetreloot/velo.git",
+    "directory": "cli"
+  },
+  "files": ["src"],
   "bin": { "velo": "src/index.ts" },
   "scripts": { "test": "bun test" },
   "engines": { "bun": ">=1.1.0" }
