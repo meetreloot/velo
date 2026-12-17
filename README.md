@@ -50,7 +50,8 @@ This registers the `velo` command (`init → build → sign → pack`). See the 
 
 ## Features
 
-- **Taskbar & desktop** — adjust icon alignment, grouping, clock seconds, transparency, and more.
+- **Taskbar & desktop** — adjust icon alignment, grouping, clock seconds, transparency, and more, with a schematic **desktop preview** of your changes.
+- **App themes** — built-in Dark, Light and Midnight palettes plus your own themes with a live editor; export and import themes as JSON files.
 - **File Explorer** — show file extensions, change the start folder, or switch to compact view.
 - **Window layouts** — pin, center, and tile windows. Save a layout snapshot and restore it across sessions.
 - **Extensions** — import `.velo` profiles or run sandboxed WebAssembly modules. Signed packages show their key status, you can pin and revoke trusted keys, and unsigned packages ask for a risk confirmation before they run.
@@ -60,7 +61,7 @@ This registers the `velo` command (`init → build → sign → pack`). See the 
 
 Try the [Focus profile](examples/focus.velo) to hide the taskbar automatically, simplify its buttons, and switch to a dark theme. Import it under **Extensions → Profile** and choose which changes to apply.
 
-Velo uses its own package format. Windhawk mods are not compatible. Build yours with the Bun-based CLI in [`cli`](cli) (`velo init → build → sign → pack`) — see the [extension guide](DOCS.md) and the [changelog](CHANGELOG.md) for what shipped in 0.2.1.
+Velo uses its own package format. Windhawk mods are not compatible. Build yours with the Bun-based CLI in [`cli`](cli) (`velo init → build → sign → pack`) — see the [extension guide](DOCS.md) and the [changelog](CHANGELOG.md) for what shipped in 0.3.0.
 
 ## For developers
 
@@ -93,6 +94,7 @@ The UI is plain HTML/CSS/JS in [`ui`](ui), loaded by WebView2 (wry) — no bundl
 | `src/runtime.rs` | Sandboxed wasmi runtime (fuel + memory limits, `velo.*` host API) |
 | `src/layout.rs`, `src/geometry.rs` | Persistent window layouts, tiling math |
 | `src/prefs.rs`, `src/log.rs`, `src/updates.rs` | Preferences, logging, update checks |
+| `src/theme.rs` | App themes: built-in palettes, custom theme validation, CSS generation |
 | `ui/` | Frontend: `index.html`, `app.js`, `style.css` |
 | `cli/` | Bun CLI: `src/` (commands, keys, manifest, zip), `tests/` |
 | `tests/ui.cjs` | Node smoke tests for the UI logic |

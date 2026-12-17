@@ -8,6 +8,7 @@ let nextTimer = 0;
 const { window: w } = new JSDOM(
   read("ui/index.html")
     .replace("/*JS*/", read("ui/app.js"))
+    .replace("{{THEME}}", '{"active":"Dark","custom":[]}')
     .replace("{{BITS}}", "1000"),
   {
     runScripts: "dangerously",
@@ -215,7 +216,7 @@ assert.equal(w.document.getElementById("getUpdate").hidden, true);
 // Settings bits: extensions, update checks, reserved, always on top.
 click("#home");
 click("#settings");
-const boxes = w.document.querySelectorAll("#preferences label input");
+const boxes = w.document.querySelectorAll("#extensions label input");
 assert.equal(boxes.length, 3);
 boxes[1].checked = true;
 boxes[1].onchange();
@@ -239,6 +240,120 @@ assert.equal(
   w.document.getElementById("status").textContent,
   "No response from Velo. Try saving again.",
 );
+// Regression: a late backend answer after the watchdog must not corrupt state.
+w.saved(true);
+assert.equal(w.document.getElementById("status").textContent, "Saved");
+click("#settings"); // reopens settings; reads the stored bits without crashing
+assert.equal(w.document.getElementById("status").textContent, "Ready");
+
+// Desktop preview: reflects the shell state and pending checkbox changes.
+click("#back");
+click("#launch");
+click("#previewToggle");
+assert.equal(w.document.getElementById("preview").hidden, false);
+const previewState = {
+  order: ["hide", "left", "dark", "seconds", "icons", "search"],
+  hide: { group: "Taskbar", title: "Auto-hide", hint: "", on: false },
+  left: { group: "Taskbar", title: "Left", hint: "", on: true },
+  dark: { group: "Appearance", title: "Dark", hint: "", on: true },
+  seconds: { group: "Taskbar", title: "Seconds", hint: "", on: false },
+  icons: { group: "Desktop", title: "Icons", hint: "", on: true },
+  search: { group: "Taskbar", title: "Search", hint: "", on: true },
+};
+w.shellChanged(previewState);
+const pvBar = w.document.getElementById("pvTaskbar");
+assert.equal(pvBar.classList.contains("light"), false);
+assert.equal(pvBar.classList.contains("center"), false);
+assert.equal(w.document.getElementById("pvSeconds").hidden, true);
+assert.equal(w.document.getElementById("pvIcons").hidden, false);
+// Toggling a checkbox previews the pending value before the backend answers.
+const secondsInput = w.document.querySelector('[data-focus="shell:seconds"]');
+secondsInput.checked = true;
+secondsInput.onchange();
+assert.equal(sent.at(-1), "shell:seconds:on");
+assert.equal(w.document.getElementById("pvSeconds").hidden, false);
+// The confirmed backend state wins over the optimistic preview.
+w.shellChanged({ ...previewState, seconds: { ...previewState.seconds, on: false } });
+assert.equal(w.document.getElementById("pvSeconds").hidden, true);
+click("#previewToggle");
+assert.equal(w.document.getElementById("preview").hidden, true);
+
+// Appearance: built-in themes, live editor preview, persistence and rollback.
+click("#home");
+click("#settings");
+click("[data-tab=appearance]");
+let themeCards = w.document.querySelectorAll("#themes .card");
+assert.equal(themeCards.length, 3);
+themeCards[1].querySelector("button").click(); // Apply Light
+assert.equal(sent.at(-1), 'theme:save:{"active":"Light","custom":[]}');
+assert.equal(
+  w.document.documentElement.style.getPropertyValue("--bg"),
+  "#f3f3f3",
+);
+assert.equal(w.document.documentElement.style.colorScheme, "light");
+w.themeSaved(true);
+assert.equal(w.document.getElementById("themeStatus").textContent, "Theme saved");
+// Create a custom theme; edits preview live while the dialog is open.
+click("#newTheme");
+assert.equal(w.document.getElementById("themeEditor").open, true);
+w.document.getElementById("themeName").value = "Mine";
+const colorInputs = w.document.querySelectorAll("#themeColors input");
+assert.equal(colorInputs.length, 5);
+colorInputs[0].value = "#101418";
+colorInputs[0].oninput();
+assert.equal(
+  w.document.documentElement.style.getPropertyValue("--bg"),
+  "#101418",
+);
+click("#themeSave");
+assert.equal(w.document.getElementById("themeEditor").open, false);
+assert.ok(sent.at(-1).startsWith('theme:save:{"active":"Mine","custom":[{"name":"Mine"'));
+w.themeSaved(true);
+themeCards = w.document.querySelectorAll("#themes .card");
+assert.equal(themeCards.length, 4);
+assert.ok(themeCards[3].classList.contains("active"));
+// Cancel restores the saved theme instead of keeping the live preview.
+themeCards[3].querySelectorAll("button")[1].click(); // Edit
+colorInputs[0].value = "#ffffff";
+colorInputs[0].oninput();
+click("#themeCancel");
+assert.equal(
+  w.document.documentElement.style.getPropertyValue("--bg"),
+  "#101418",
+);
+// Reserved and duplicate names are rejected inside the editor.
+click("#newTheme");
+w.document.getElementById("themeName").value = "Dark";
+click("#themeSave");
+assert.equal(w.document.getElementById("themeEditor").open, true);
+assert.ok(w.document.getElementById("themeError").textContent.includes("reserved"));
+w.document.getElementById("themeName").value = "Mine";
+click("#themeSave");
+assert.ok(w.document.getElementById("themeError").textContent.includes("already exists"));
+click("#themeCancel");
+// Export requests the backend dialog; import errors surface as text.
+themeCards[0].querySelectorAll("button")[1].click(); // Export Dark (built-ins: Apply, Export)
+assert.equal(sent.at(-1), "theme:export:Dark");
+w.themeExported(true);
+assert.equal(w.document.getElementById("themeStatus").textContent, "Theme exported");
+w.themeChanged("Not a Velo theme file");
+assert.equal(w.document.getElementById("themeStatus").textContent, "Not a Velo theme file");
+// A failed save rolls the UI back to the last persisted store.
+themeCards[0].querySelector("button").click(); // Apply Dark
+w.themeSaved(false);
+assert.equal(w.document.getElementById("themeStatus").textContent, "Failed to save the theme");
+assert.equal(
+  w.document.documentElement.style.getPropertyValue("--bg"),
+  "#101418",
+);
+// Delete the custom theme; the active theme falls back to Dark.
+themeCards = w.document.querySelectorAll("#themes .card");
+themeCards[3].querySelectorAll("button")[1].click(); // Edit Mine
+click("#themeDelete");
+assert.equal(w.document.getElementById("themeEditor").open, false);
+assert.ok(sent.at(-1).startsWith('theme:save:{"active":"Dark","custom":[]}'));
+w.themeSaved(true);
+assert.equal(w.document.querySelectorAll("#themes .card").length, 3);
 
 // Clear the pending shell-response watchdog so the test process can exit.
 w.shellChanged({ order: [], error: "" });
