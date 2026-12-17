@@ -98,17 +98,22 @@ impl Preference {
 
     fn backup(&self) -> io::Result<PathBuf> {
         if let Some(root) = crate::desktop::portable() {
-            let mut id = 14695981039346656037u64;
-            for field in ["COMPUTERNAME", "USERDOMAIN", "USERNAME"] {
-                let value = std::env::var(field)
-                    .map_err(|_| io::Error::other("User environment data is unavailable"))?;
-                for byte in value.bytes().chain([0]) {
-                    id = (id ^ u64::from(byte)).wrapping_mul(1099511628211);
-                }
+            // MachineGuid survives user renames and moving the portable folder between accounts.
+            let guid: String = RegKey::predef(HKEY_LOCAL_MACHINE)
+                .open_subkey(r"SOFTWARE\Microsoft\Cryptography")
+                .and_then(|key| key.get_value("MachineGuid"))
+                .map_err(|_| io::Error::other("Cannot read the machine identifier"))?;
+            let id: String = guid
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+                .take(64)
+                .collect();
+            if id.is_empty() {
+                return Err(io::Error::other("Invalid machine identifier"));
             }
             return Ok(root
                 .join("backups")
-                .join(format!("{id:016x}"))
+                .join(id)
                 .join(format!("shell-{}.json", self.id)));
         }
         Ok(crate::desktop::config()
@@ -167,6 +172,9 @@ pub fn handle(command: &str) -> Value {
                     failure = Some(e.to_string());
                 }
             }
+        }
+        if let Some(e) = &failure {
+            crate::log::line(&format!("shell {} {command}: {e}", pref.id));
         }
         result[pref.id] = match pref.read() {
             Ok(raw) => json!({"on": raw.unwrap_or(pref.default) == pref.on,

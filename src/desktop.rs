@@ -26,12 +26,12 @@ pub struct App {
     pub worker: Option<mpsc::Sender<Job>>,
 }
 
-/// Returns false when another Velo instance already owns the session mutex.
+/// Returns false when another Velo instance already owns the session mutex;
+/// in that case the running instance is asked to bring its window to the front.
 pub fn single_instance() -> bool {
     use windows_sys::Win32::{
         Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
-        System::Threading::CreateMutexW,
-        UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK},
+        System::Threading::{CreateEventW, CreateMutexW, SetEvent},
     };
     unsafe {
         let name: Vec<u16> = "Local\\Velo.SingleInstance"
@@ -43,21 +43,34 @@ pub fn single_instance() -> bool {
             return true;
         }
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            let text: Vec<u16> = "Velo is already running."
-                .encode_utf16()
-                .chain([0])
-                .collect();
-            let title: Vec<u16> = "Velo".encode_utf16().chain([0]).collect();
-            MessageBoxW(
-                std::ptr::null_mut(),
-                text.as_ptr(),
-                title.as_ptr(),
-                MB_OK | MB_ICONINFORMATION,
-            );
+            let event: Vec<u16> = ACTIVATE_EVENT.encode_utf16().chain([0]).collect();
+            let handle = CreateEventW(std::ptr::null(), 0, 0, event.as_ptr());
+            if !handle.is_null() {
+                SetEvent(handle);
+            }
             return false;
         }
         // The handle is never closed; Windows releases the mutex when the process exits.
         true
+    }
+}
+
+const ACTIVATE_EVENT: &str = "Local\\Velo.Activate";
+
+/// Last-resort error reporting: with panic=abort and no console the user would
+/// otherwise see the process simply disappear.
+pub fn fatal(message: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+    crate::log::line(&format!("fatal: {message}"));
+    let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
+    let title: Vec<u16> = "Velo".encode_utf16().chain([0]).collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        );
     }
 }
 
@@ -86,7 +99,14 @@ impl ApplicationHandler<String> for App {
             .with_decorations(false)
             .with_min_inner_size(LogicalSize::new(440, 284))
             .with_resizable(true);
-        let window = event_loop.create_window(attributes).expect("Create window");
+        let window = match event_loop.create_window(attributes) {
+            Ok(window) => window,
+            Err(err) => {
+                fatal(&format!("Cannot create the Velo window: {err}"));
+                event_loop.exit();
+                return;
+            }
+        };
         let proxy = self.proxy.clone();
 
         let bits = config()
@@ -110,19 +130,52 @@ impl ApplicationHandler<String> for App {
         self.context = Some(wry::WebContext::new(
             config().map(|p| p.with_file_name("WebView2")),
         ));
-        self.view = Some(
-            WebViewBuilder::with_web_context(self.context.as_mut().unwrap())
-                .with_html(html)
-                .with_ipc_handler({
-                    let proxy = proxy.clone();
-                    move |request| {
-                        let _ = proxy.send_event(request.into_body());
-                    }
-                })
-                .build(&window)
-                .expect("Install Microsoft Edge WebView2 Runtime"),
-        );
+        let view = WebViewBuilder::with_web_context(self.context.as_mut().unwrap())
+            .with_html(html)
+            .with_ipc_handler({
+                let proxy = proxy.clone();
+                move |request| {
+                    let _ = proxy.send_event(request.into_body());
+                }
+            })
+            .build(&window);
+        self.view = Some(match view {
+            Ok(view) => view,
+            Err(err) => {
+                fatal(&format!(
+                    "Velo requires the Microsoft Edge WebView2 Runtime.\n\
+                     Download it from https://developer.microsoft.com/microsoft-edge/webview2/ \
+                     and start Velo again.\n\nDetails: {err}"
+                ));
+                event_loop.exit();
+                return;
+            }
+        });
         self.window = Some(window);
+
+        // A second launch signals this auto-reset event; surface the existing window.
+        unsafe {
+            use windows_sys::Win32::System::Threading::{
+                CreateEventW, WaitForSingleObject, INFINITE,
+            };
+            let name: Vec<u16> = ACTIVATE_EVENT.encode_utf16().chain([0]).collect();
+            let event = CreateEventW(std::ptr::null(), 0, 0, name.as_ptr());
+            if !event.is_null() {
+                let event = event as usize;
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    let event = event as *mut std::ffi::c_void;
+                    loop {
+                        if WaitForSingleObject(event, INFINITE) != 0 {
+                            break;
+                        }
+                        if proxy.send_event("activate".into()).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+        }
 
         let (tx, rx) = mpsc::channel::<Job>();
         std::thread::spawn(move || {
@@ -158,6 +211,11 @@ impl ApplicationHandler<String> for App {
         let Some(host) = &self.window else { return };
         match message.as_str() {
             "close" => event_loop.exit(),
+            "activate" => {
+                host.set_minimized(false);
+                host.set_visible(true);
+                host.focus_window();
+            }
             "drag" => {
                 let _ = host.drag_window();
             }

@@ -3,6 +3,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod geometry;
+mod install;
 mod manifest;
 mod prefs;
 mod runtime;
@@ -12,6 +13,8 @@ mod desktop;
 #[cfg(windows)]
 mod layout;
 #[cfg(windows)]
+mod log;
+#[cfg(windows)]
 mod packages;
 #[cfg(windows)]
 mod shell;
@@ -20,10 +23,33 @@ mod updates;
 
 #[cfg(windows)]
 fn main() -> Result<(), winit::error::EventLoopError> {
+    // CLI flags work even without WebView2 and let CI smoke-test the executable.
+    let arg = std::env::args().nth(1);
+    match arg.as_deref() {
+        Some("--version") => {
+            println!("Velo {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some("--help") => {
+            println!(
+                "Velo {} — Windows desktop customization",
+                env!("CARGO_PKG_VERSION")
+            );
+            println!("Usage: velo.exe [--version | --help]");
+            return Ok(());
+        }
+        _ => {}
+    }
     if !desktop::single_instance() {
         return Ok(());
     }
-    let event_loop = winit::event_loop::EventLoop::<String>::with_user_event().build()?;
+    let event_loop = match winit::event_loop::EventLoop::<String>::with_user_event().build() {
+        Ok(event_loop) => event_loop,
+        Err(err) => {
+            desktop::fatal(&format!("Cannot start the Velo event loop: {err}"));
+            return Ok(());
+        }
+    };
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
     let mut app = desktop::App {
         proxy: event_loop.create_proxy(),

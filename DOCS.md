@@ -57,12 +57,30 @@ Rename-Item double.zip double.velo
 Expected result on the card: `42`. Every run creates a fresh instance. Autostart is enabled in the module settings. No WASI, no access to Windows, files or the network. Budget: 500,000 wasmi fuel units and 4 MiB of linear memory.
 
 - `velo.get(index, offset) -> i32`: zero-based index into `settings`. For `boolean` — 0/1, for `integer` — i32, for `string` — the UTF-8 byte at the offset, or −1 past the end of the string.
+- `velo.read(index, ptr, len) -> i32`: copies up to `len` UTF-8 bytes of a `string` setting into the module's exported `memory` at `ptr` and returns the number of bytes written, or −1 if the setting is not a string or the range is out of bounds. Cheaper than calling `get` per byte.
 - `velo.put(code: i32)` appends a Unicode character to the result text (about 2 KiB). If there is no text, the number returned by `velo_run` is shown.
 - Settings are stored in `.json`, flags in `.options`. Run the module again after changing them.
 
 ## Limits
 
-Up to 128 entries; the archive and the unpacked data are limited to 8 MiB each. Manifest up to 64 KiB. IDs and keys: 1–64 characters `A-Z a-z 0-9 _ -`. Up to 64 unique settings, strings up to 4096 bytes. `hooks.rs`, `settings.rs`, `lib/*.rs` are allowed. Source files are never executed. The `architecture`, `include`, `exclude`, `compilerOptions` fields are metadata only. Structural validation does not verify the package author.
+Up to 128 entries; the archive and the unpacked data are limited to 8 MiB each. Manifest up to 64 KiB. IDs and keys: 1–64 characters `A-Z a-z 0-9 _ -`. Up to 64 unique settings, strings up to 4096 bytes. `hooks.rs`, `settings.rs`, `lib/*.rs` are allowed. Source files are never executed. The `architecture`, `include`, `exclude`, `compilerOptions` fields are metadata only. Structural validation does not verify the package author unless the package is signed (see below).
+
+## Package signatures
+
+A package may include `signature.json` (up to 4 KiB) with an Ed25519 signature over every other entry:
+
+```json
+{"keyId":"my-key","publicKey":"<64 hex chars>","signature":"<128 hex chars>"}
+```
+
+The signed message is `velo-package-v1\0` followed by, for each entry except `signature.json` sorted by name, the file name, a zero byte and the SHA-256 digest of its contents. Velo verifies the signature on every load and shows the status on the card:
+
+- **Unsigned** — no `signature.json`; structural checks only.
+- **Signed · trusted key** — the signature is valid and the key is pinned.
+- **Signed · key not trusted yet** — the signature is valid but the key is not pinned. The **Trust this key** button pins it after a confirmation.
+- **Signature check failed** — the signature or the signed content does not match.
+
+Pinned keys are stored as a hex array in `trusted-keys.json` inside the Velo data folder (`%LOCALAPPDATA%\Velo`, or `data` in Portable mode). Trusting a key applies to every package signed with it; delete the file to revoke all pins.
 
 ## Velo 0.2 additions
 

@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/meetreloot/velo/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/meetreloot/velo?style=flat-square&color=4cc2ff"></a>
+  <a href="https://github.com/meetreloot/velo/actions/workflows/check.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/meetreloot/velo/check.yml?style=flat-square&label=CI"></a>
   <img alt="Windows 10 and 11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4?style=flat-square">
   <img alt="Built with Rust" src="https://img.shields.io/badge/Built_with-Rust-CE422B?style=flat-square&logo=rust&logoColor=white">
   <img alt="WebAssembly extensions" src="https://img.shields.io/badge/Extensions-WebAssembly-654FF0?style=flat-square&logo=webassembly&logoColor=white">
@@ -22,8 +23,8 @@
 
 - **Taskbar & desktop** — adjust icon alignment, grouping, clock seconds, transparency, and more.
 - **File Explorer** — show file extensions, change the start folder, or switch to compact view.
-- **Window layouts** — pin, center, and tile windows. Save and restore a layout during your session.
-- **Extensions** — import `.velo` profiles or run sandboxed WebAssembly modules.
+- **Window layouts** — pin, center, and tile windows. Save a layout snapshot and restore it across sessions.
+- **Extensions** — import `.velo` profiles or run sandboxed WebAssembly modules. Signed packages show their key status, and you can pin trusted keys.
 - **Undo changes** — filter modified settings and restore their original values individually or all at once.
 
 ## Get started

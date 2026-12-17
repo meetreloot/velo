@@ -3,6 +3,8 @@ const { JSDOM } = require("jsdom"),
   assert = require("node:assert");
 const read = (p) => fs.readFileSync(p, "utf8");
 const sent = [];
+const timers = new Map();
+let nextTimer = 0;
 const { window: w } = new JSDOM(
   read("ui/index.html")
     .replace("/*JS*/", read("ui/app.js"))
@@ -12,6 +14,8 @@ const { window: w } = new JSDOM(
     beforeParse(w) {
       w.ipc = { postMessage: (s) => sent.push(s) };
       w.HTMLDialogElement.prototype.close = () => {};
+      w.setTimeout = (fn) => { timers.set(++nextTimer, fn); return nextTimer; };
+      w.clearTimeout = (id) => timers.delete(id);
     },
   },
 );
@@ -24,6 +28,15 @@ w.shellChanged({
 });
 click("#shellRows input");
 assert.equal(sent.at(-1), "shell:hide:on");
+// Watchdog: if the backend never answers, controls recover with a hint.
+assert.equal(timers.size, 1);
+assert.equal(w.document.querySelector("#shellRows input").disabled, true);
+[...timers.values()][0]();
+assert.equal(w.document.querySelector("#shellRows input").disabled, false);
+assert.equal(
+  w.document.getElementById("shellStatus").textContent,
+  "No response from Velo. Try Refresh.",
+);
 click("#libraryTab");
 w.packagesChanged([
   {
@@ -84,6 +97,47 @@ assert.equal(
   sent.at(-1),
   'pkg:edit:test.velo:["1000",{"theme":"b","size":42,"color":"#123456"}]',
 );
+
+// Package signatures: badge text and the trust action.
+const signedManifest = {
+  name: "Signed",
+  id: "signed",
+  version: "1",
+  desktop: {},
+  settings: [],
+};
+w.confirm = () => true;
+w.packagesChanged([
+  {
+    name: "signed.velo",
+    flags: "1000",
+    manifest: signedManifest,
+    signature: "untrusted",
+    signatureKey: "dev-key",
+  },
+]);
+let badge = w.document.querySelector("#list .signature");
+assert.equal(badge.hidden, false);
+assert.ok(badge.textContent.includes("key not trusted"));
+assert.ok(badge.textContent.includes("dev-key"));
+click("#list .trust");
+assert.equal(sent.at(-1), "pkg:trust:signed.velo");
+w.packagesChanged([
+  {
+    name: "signed.velo",
+    flags: "1000",
+    manifest: signedManifest,
+    signature: "trusted",
+    signatureKey: "dev-key",
+  },
+]);
+badge = w.document.querySelector("#list .signature");
+assert.ok(badge.textContent.includes("trusted key"));
+assert.equal(w.document.querySelector("#list .trust"), null);
+w.packagesChanged([
+  { name: "plain.velo", flags: "1000", manifest: signedManifest, signature: "unsigned" },
+]);
+assert.equal(w.document.querySelector("#list .signature").hidden, true);
 
 // Update checks: manual button, result rendering and the release link.
 click("#checkUpdate");

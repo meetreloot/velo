@@ -48,6 +48,31 @@ pub fn run(bytes: &[u8], settings: Vec<Value>) -> Result<String, String> {
         )
         .map_err(|e| e.to_string())?;
     linker
+        .func_wrap(
+            "velo",
+            "read",
+            |mut ctx: Caller<State>, index: i32, ptr: i32, len: i32| -> i32 {
+                let bytes = match ctx.data().settings.get(index as usize) {
+                    Some(Value::String(v)) => v.as_bytes().to_vec(),
+                    _ => return -1,
+                };
+                let n = bytes.len().min(len.max(0) as usize);
+                let Some(memory) = ctx.get_export("memory").and_then(|e| e.into_memory()) else {
+                    return -1;
+                };
+                let Some(dst) = memory
+                    .data_mut(&mut ctx)
+                    .get_mut(ptr as usize..)
+                    .and_then(|tail| tail.get_mut(..n))
+                else {
+                    return -1;
+                };
+                dst.copy_from_slice(&bytes[..n]);
+                n as i32
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    linker
         .func_wrap("velo", "put", |mut ctx: Caller<State>, code: i32| {
             if ctx.data().output.len() < 2048 {
                 if let Some(c) = char::from_u32(code as u32) {
@@ -79,4 +104,20 @@ fn executes_and_limits_guest() {
     let mut spin = module[..module.len() - 8].to_vec();
     spin.extend_from_slice(b"\x0a\x0a\x01\x08\0\x03\x40\x0c\0\x0b\0\x0b");
     assert!(run(&spin, vec![]).unwrap_err().contains("fuel"));
+}
+
+#[test]
+fn bulk_read_copies_string_settings_into_guest_memory() {
+    // (import "velo" "read" (func (param i32 i32 i32) (result i32)))
+    // (memory (export "memory") 1)
+    // (func (export "velo_run") (result i32) i32.const 0 i32.const 0 i32.const 16 call 0)
+    let module = b"\0asm\x01\0\0\0\
+        \x01\x0c\x02\x60\x03\x7f\x7f\x7f\x01\x7f\x60\0\x01\x7f\
+        \x02\x0d\x01\x04velo\x04read\0\0\
+        \x03\x02\x01\x01\
+        \x05\x03\x01\0\x01\
+        \x07\x15\x02\x08velo_run\0\x01\x06memory\x02\0\
+        \x0a\x0c\x01\x0a\0\x41\0\x41\0\x41\x10\x10\0\x0b";
+    assert_eq!(run(module, vec![serde_json::json!("hello")]).unwrap(), "5");
+    assert_eq!(run(module, vec![serde_json::json!(7)]).unwrap(), "-1");
 }

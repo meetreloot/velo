@@ -28,11 +28,21 @@ if ($LASTEXITCODE) { throw 'Inno Setup compilation failed' }
 
 # Test the actual archive and the installed copy, not just staging files.
 $test = Join-Path $env:RUNNER_TEMP 'Velo-check'
+function Test-VeloVersion([string]$exePath, [string]$label) {
+    $out = Join-Path $env:RUNNER_TEMP ('Velo-version-' + [IO.Path]::GetRandomFileName())
+    $proc = Start-Process $exePath -ArgumentList '--version' -RedirectStandardOutput $out -Wait -PassThru
+    $text = (Get-Content $out -Raw).Trim()
+    Remove-Item $out
+    if ($proc.ExitCode -ne 0 -or $text -ne "Velo $Version") {
+        throw "$label smoke test failed: exit $($proc.ExitCode), output '$text'"
+    }
+}
 Expand-Archive $zip "$test/zip"
 $hash = (Get-FileHash $exe).Hash
 if (!(Test-Path "$test/zip/portable.flag") -or (Get-FileHash "$test/zip/velo.exe").Hash -ne $hash) {
     throw 'Invalid Portable distribution'
 }
+Test-VeloVersion "$test/zip/velo.exe" 'Portable'
 $dest = Join-Path $test 'installed'
 $setup = "release/Velo-$Version-Setup-x64.exe"
 $argsList = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/LANG=english', "/DIR=`"$dest`"")
@@ -41,5 +51,6 @@ if ($proc.ExitCode -ne 0) { throw "Installer failed: $($proc.ExitCode)" }
 if ((Test-Path "$dest/portable.flag") -or (Get-FileHash "$dest/velo.exe").Hash -ne $hash) {
     throw 'Invalid installed copy'
 }
+Test-VeloVersion "$dest/velo.exe" 'Installed'
 $proc = Start-Process "$dest/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
 if ($proc.ExitCode -ne 0 -or (Test-Path "$dest/velo.exe")) { throw 'Uninstall failed' }

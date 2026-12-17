@@ -4,40 +4,29 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn accepted(path: &Path) -> bool {
-    path.extension()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case("velo"))
-}
-
-fn install(dir: &Path, source: &Path) -> io::Result<()> {
-    if !accepted(source) || !source.is_file() {
-        return Err(io::Error::other("Select a .velo file"));
-    }
-    use std::io::Read;
-    let mut input = fs::File::open(source)?.take(crate::manifest::LIMIT + 1);
-    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-    io::copy(&mut input, &mut temp)?;
-    let manifest = crate::manifest::inspect(temp.reopen()?)?;
-    let dest = dir.join(format!("mod-{}.velo", manifest.id.to_ascii_lowercase()));
-    // Reinstalling the same ID updates the package; .json values and .options flags are kept.
-    match temp.persist_noclobber(&dest) {
-        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
-            e.file.persist(&dest).map_err(|e| e.error)
-        }
-        other => other.map_err(|e| e.error),
-    }?;
-    Ok(())
+fn trusted_keys(path: &Path) -> Vec<[u8; 32]> {
+    let list: Vec<String> = fs::read(path)
+        .ok()
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default();
+    list.iter()
+        .filter_map(|s| {
+            let bytes = crate::manifest::unhex_public(s)?;
+            bytes.try_into().ok()
+        })
+        .collect()
 }
 
 pub fn handle(action: &str, picked: Option<PathBuf>) -> io::Result<Value> {
-    let dir = super::desktop::config()
-        .ok_or_else(|| io::Error::other("LOCALAPPDATA is unavailable"))?
-        .with_file_name("extensions");
+    let config =
+        super::desktop::config().ok_or_else(|| io::Error::other("LOCALAPPDATA is unavailable"))?;
+    let dir = config.with_file_name("extensions");
+    let keys_path = config.with_file_name("trusted-keys.json");
     fs::create_dir_all(&dir)?;
     if action == "install" {
         if let Some(path) = picked {
-            install(&dir, &path)?;
+            crate::install::install(&dir, &path)?;
+            crate::log::line(&format!("installed package from {}", path.display()));
         }
     }
     let enabled = super::desktop::config()
@@ -45,12 +34,14 @@ pub fn handle(action: &str, picked: Option<PathBuf>) -> io::Result<Value> {
         .filter(|s| super::desktop::valid(s))
         .is_none_or(|s| s.starts_with('1'));
     let build = crate::shell::build();
+    let mut trusted = trusted_keys(&keys_path);
     let mut entries = Vec::new();
+    let mut runs: Vec<(usize, Vec<u8>, Vec<Value>)> = Vec::new();
     let mut handled = matches!(action, "list" | "install" | "startup");
-    for entry in fs::read_dir(dir)? {
+    for entry in fs::read_dir(&dir)? {
         let entry = entry?;
         let path = entry.path();
-        if !accepted(&path) || !entry.file_type()?.is_file() {
+        if !crate::install::accepted(&path) || !entry.file_type()?.is_file() {
             continue;
         }
         let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
@@ -62,12 +53,14 @@ pub fn handle(action: &str, picked: Option<PathBuf>) -> io::Result<Value> {
             fs::remove_file(&path)?;
             let _ = fs::remove_file(prefs);
             let _ = fs::remove_file(values);
+            crate::log::line(&format!("removed {name}"));
             handled = true;
             continue;
         }
         let manifest = match fs::File::open(&path).and_then(crate::manifest::inspect) {
             Ok(m) => m,
             Err(err) => {
+                crate::log::line(&format!("{name}: {err}"));
                 entries.push(json!({"name": name, "error": err.to_string()}));
                 continue;
             }
@@ -75,6 +68,18 @@ pub fn handle(action: &str, picked: Option<PathBuf>) -> io::Result<Value> {
         if manifest.min_build > build {
             entries.push(json!({"name": name, "error": format!("Requires Windows build {} or newer", manifest.min_build)}));
             continue;
+        }
+        if action.strip_prefix("trust:") == Some(name) {
+            if let Some(sig) = &manifest.signature {
+                if !trusted.contains(&sig.public_key) {
+                    trusted.push(sig.public_key);
+                    let list: Vec<String> =
+                        trusted.iter().map(|k| crate::manifest::hex(k)).collect();
+                    fs::write(&keys_path, serde_json::to_vec(&list)?)?;
+                    crate::log::line(&format!("trusted key {} ({name})", sig.key_id));
+                }
+                handled = true;
+            }
         }
         let mut settings: Value = fs::read(&values)
             .ok()
@@ -106,15 +111,17 @@ pub fn handle(action: &str, picked: Option<PathBuf>) -> io::Result<Value> {
                 handled = true;
             }
         }
-        let flags = fs::read_to_string(prefs)
+        let flags = fs::read_to_string(&prefs)
             .ok()
             .filter(|v| super::desktop::valid(v))
             .unwrap_or_else(|| "1000".into());
         let runnable = !manifest.wasm.is_empty();
         let manual = action.strip_prefix("run:") == Some(name);
         let auto = action == "startup" && flags.starts_with("11");
-        let mut item = json!({"name": name, "flags": flags, "manifest": manifest,
-                              "values": settings, "runnable": runnable});
+        let item = json!({"name": name, "flags": flags, "manifest": manifest,
+                              "values": settings, "runnable": runnable,
+                              "signature": crate::manifest::signature_status(&manifest, &trusted),
+                              "signatureKey": manifest.signature.as_ref().map(|s| s.key_id.clone())});
         if manual {
             handled = true;
         }
@@ -131,23 +138,31 @@ pub fn handle(action: &str, picked: Option<PathBuf>) -> io::Result<Value> {
                     }
                 })
                 .collect();
-            match crate::runtime::run(&manifest.wasm, input) {
-                Ok(text) => item["output"] = Value::String(text),
-                Err(err) => item["failure"] = Value::String(err),
-            }
+            runs.push((entries.len(), manifest.wasm.clone(), input));
         }
         entries.push(item);
     }
+    // Modules are independent sandboxed runs; execute them concurrently.
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = runs
+            .iter()
+            .map(|(index, wasm, input)| {
+                let handle = scope.spawn(move || crate::runtime::run(wasm, input.clone()));
+                (*index, handle)
+            })
+            .collect();
+        for (index, handle) in jobs {
+            match handle.join().expect("WASM worker panicked") {
+                Ok(text) => entries[index]["output"] = Value::String(text),
+                Err(err) => {
+                    crate::log::line(&format!("{}: WASM failure: {err}", entries[index]["name"]));
+                    entries[index]["failure"] = Value::String(err);
+                }
+            }
+        }
+    });
     if !handled {
         return Err(io::Error::other("Extension not found"));
     }
     Ok(Value::Array(entries))
-}
-
-#[test]
-fn extension_filter() {
-    for name in ["foo.zip", "foo.velo.exe", ".velo", "velo"] {
-        assert!(!accepted(Path::new(name)));
-    }
-    assert!(accepted(Path::new("foo.VELO")));
 }

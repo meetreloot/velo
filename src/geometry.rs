@@ -59,6 +59,15 @@ pub fn transfer(current: Rect, next: Rect, rect: Rect) -> Rect {
     }
 }
 
+/// Index of the monitor after `current` in `areas`, cyclic; None with a single monitor.
+pub fn next_index(areas: &[Rect], current: Rect) -> Option<usize> {
+    if areas.len() < 2 {
+        return None;
+    }
+    let index = areas.iter().position(|a| *a == current)?;
+    Some((index + 1) % areas.len())
+}
+
 #[test]
 fn negative_monitor_coordinates() {
     let area = Rect {
@@ -157,4 +166,30 @@ fn transfer_between_monitors() {
     };
     let clamped = transfer(current, next, big);
     assert_eq!(clamped, next);
+}
+
+#[test]
+fn next_monitor_requires_two() {
+    let a = Rect {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1080,
+    };
+    let b = Rect {
+        left: 1920,
+        top: 0,
+        right: 3840,
+        bottom: 1080,
+    };
+    assert_eq!(next_index(&[a], a), None);
+    assert_eq!(next_index(&[a, b], a), Some(1));
+    assert_eq!(next_index(&[a, b], b), Some(0));
+    let unknown = Rect {
+        left: 5000,
+        top: 0,
+        right: 6000,
+        bottom: 1000,
+    };
+    assert_eq!(next_index(&[a, b], unknown), None);
 }

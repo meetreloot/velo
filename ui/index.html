@@ -96,7 +96,7 @@
       <button data-open="snap">Snap settings ↗</button>
     </div>
     <h2>Workspace</h2>
-    <p>The window layout snapshot is kept until you exit Velo.</p>
+    <p>The layout snapshot is stored on disk and stays available across Velo sessions.</p>
     <div class="actions"><button id="snapshot">Save layout</button><button id="restoreLayout" disabled>Restore</button></div>
     <small id="layoutStatus" role="status"></small>
   </article>
@@ -111,6 +111,7 @@
   <div class="card">
     <label><strong></strong><input type="checkbox"></label>
     <small></small>
+    <small class="signature" hidden></small>
     <output hidden></output>
     <div class="actions">
       <button class="run">Run</button>

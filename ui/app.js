@@ -185,6 +185,22 @@ function packagesChanged(result) {
     toggle.checked = enabled && item.flags?.[0] === '1';
     toggle.disabled = !enabled || !!item.error;
     card.querySelector('.edit').disabled = !!item.error;
+    const badge = card.querySelector('.signature');
+    const signatureText = {trusted: 'Signed · trusted key', untrusted: 'Signed · key not trusted yet',
+      invalid: 'Signature check failed'}[item.signature];
+    if (signatureText) {
+      badge.textContent = signatureText + (item.signatureKey ? ` · ${item.signatureKey}` : '');
+      badge.hidden = false;
+    }
+    if (item.signature === 'untrusted') {
+      const trust = document.createElement('button');
+      trust.className = 'trust';
+      trust.textContent = 'Trust this key';
+      trust.onclick = () => {
+        if (confirm(`Trust key "${item.signatureKey}" for every package signed with it?`)) send('pkg:trust:' + item.name);
+      };
+      card.querySelector('.actions').prepend(trust);
+    }
     const run = card.querySelector('.run');
     run.disabled = !toggle.checked || !item.runnable;
     run.onclick = () => send('pkg:run:' + item.name);
