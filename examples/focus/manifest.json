@@ -1,6 +1,6 @@
 {
   "id": "focus",
-  "name": "Фокус",
+  "name": "Focus",
   "version": "1.0",
   "desktop": { "hide": true, "tasks": false, "dark": true, "glass": false }
 }

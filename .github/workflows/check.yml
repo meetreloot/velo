@@ -1,6 +1,8 @@
 name: Velo Windows x64
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -9,6 +11,53 @@ permissions:
   contents: read
 
 jobs:
+  portable-tests:
+    name: Platform-independent tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+      - name: Check UI
+        run: |
+          node --check ui/app.js
+          npm install --no-save --no-package-lock --ignore-scripts jsdom@26.1.0
+          node tests/ui.cjs
+      - name: Rust tests (manifest, WASM runtime, preferences, geometry)
+        run: cargo test --locked
+
+  cli-tests:
+    name: CLI tests (Bun)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install the wasm target for build tests
+        run: rustup target add wasm32-unknown-unknown
+      - name: CLI unit tests
+        run: bun test
+        working-directory: cli
+      - name: End-to-end smoke (init, build, keygen, sign, pack, verify)
+        run: |
+          set -euo pipefail
+          cli="$GITHUB_WORKSPACE/cli/src/index.ts"
+          work="$(mktemp -d)"
+          cd "$work"
+          bun "$cli" init demo
+          cd demo
+          bun "$cli" build
+          bun "$cli" keygen ci-key
+          bun "$cli" sign --yes
+          bun "$cli" pack
+          bun "$cli" verify demo.velo
+
   build:
     name: Test, build and verify Windows packages
     runs-on: windows-2022
@@ -22,6 +71,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
       - name: Check UI
         run: |
           node --check ui/app.js
@@ -29,6 +79,12 @@ jobs:
           npm install --no-save --no-package-lock --ignore-scripts jsdom@26.1.0
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node tests/ui.cjs
+      - name: Format and lint
+        run: |
+          cargo fmt --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo clippy --all-targets --locked -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Read Cargo version
         id: metadata
         run: |
@@ -37,7 +93,7 @@ jobs:
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected version X.Y.Z in Cargo.toml' }
           "version=$version" >> $env:GITHUB_OUTPUT
       - name: Rust tests
-        run: cargo test
+        run: cargo test --locked
       - name: Build optimized executable
         run: cargo build --release --locked
       - name: Package and smoke-test both distributions
@@ -51,7 +107,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [build, portable-tests, cli-tests]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -81,9 +137,9 @@ jobs:
           fi
           {
             echo '### Windows 10 / 11 · x64'
-            echo '- **Setup.exe** — установка для текущего пользователя.'
-            echo '- **Portable.zip** — распакуйте в доступную для записи папку и запустите velo.exe.'
-            echo 'Требуется [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).'
+            echo '- **Setup.exe** — installs for the current user.'
+            echo '- **Portable.zip** — extract to a writable folder and run velo.exe.'
+            echo 'Requires the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).'
             echo
             echo '### SHA-256'
             echo '```'
