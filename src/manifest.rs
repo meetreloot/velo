@@ -25,7 +25,7 @@ pub struct Manifest {
     category: String,
     #[serde(default)]
     pub min_build: u32,
-    name: String,
+    pub name: String,
     pub version: String,
     #[serde(default)]
     architecture: String,
@@ -334,7 +334,14 @@ fn example_package_is_valid() {
     let m = inspect(File::open(path).unwrap()).unwrap();
     assert_eq!(m.id, "focus");
     assert!(m.wasm.is_empty());
-    assert_eq!(signature_status(&m, &[]), "unsigned");
+    // Signed by the CLI with the published example key; verifies the cross-toolchain scheme.
+    let key: [u8; 32] =
+        unhex_public("b0e26fb5a77bd75589b4d17375f238e4ae34ce38b92e20b6864c4338c3771af7")
+            .unwrap()
+            .try_into()
+            .unwrap();
+    assert_eq!(signature_status(&m, &[key]), "trusted");
+    assert_eq!(signature_status(&m, &[]), "untrusted");
 }
 
 #[test]

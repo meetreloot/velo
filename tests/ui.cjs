@@ -13,7 +13,8 @@ const { window: w } = new JSDOM(
     runScripts: "dangerously",
     beforeParse(w) {
       w.ipc = { postMessage: (s) => sent.push(s) };
-      w.HTMLDialogElement.prototype.close = () => {};
+      w.HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+      w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
       w.setTimeout = (fn) => { timers.set(++nextTimer, fn); return nextTimer; };
       w.clearTimeout = (id) => timers.delete(id);
     },
@@ -28,11 +29,12 @@ w.shellChanged({
 });
 click("#shellRows input");
 assert.equal(sent.at(-1), "shell:hide:on");
-// Watchdog: if the backend never answers, controls recover with a hint.
+// Watchdog: if the backend never answers, controls recover and roll back.
 assert.equal(timers.size, 1);
 assert.equal(w.document.querySelector("#shellRows input").disabled, true);
 [...timers.values()][0]();
 assert.equal(w.document.querySelector("#shellRows input").disabled, false);
+assert.equal(w.document.querySelector("#shellRows input").checked, false);
 assert.equal(
   w.document.getElementById("shellStatus").textContent,
   "No response from Velo. Try Refresh.",
@@ -73,7 +75,6 @@ assert.equal(sent.at(-1), "layout:top-left:0");
 click("[data-zone=monitor]");
 assert.equal(sent.at(-1), "layout:monitor:0");
 click("#libraryTab");
-w.HTMLDialogElement.prototype.showModal = () => {};
 w.packagesChanged([
   {
     name: "test.velo",
@@ -139,6 +140,68 @@ w.packagesChanged([
 ]);
 assert.equal(w.document.querySelector("#list .signature").hidden, true);
 
+// Unsigned packages: enabling requires the risk dialog; cancel rolls back.
+const unsignedItem = {
+  name: "u.velo",
+  flags: "0000",
+  runnable: true,
+  manifest: { name: "U", id: "u", version: "1", desktop: {}, settings: [] },
+  signature: "unsigned",
+  acknowledged: false,
+};
+w.packagesChanged([unsignedItem]);
+let toggle = w.document.querySelector("#list input");
+const before = sent.length;
+toggle.checked = true;
+toggle.onchange();
+assert.equal(sent.length, before); // nothing sent until confirmed
+assert.equal(w.document.getElementById("risk").open, true);
+click("#riskCancel");
+assert.equal(w.document.getElementById("risk").open, false);
+assert.equal(w.document.querySelector("#list input").checked, false);
+// Continue with "don't ask again": ack is stored, then the action is sent.
+toggle = w.document.querySelector("#list input");
+toggle.checked = true;
+toggle.onchange();
+w.document.getElementById("riskSkip").checked = true;
+click("#riskContinue");
+assert.equal(sent.at(-2), "pkg:ack:u.velo");
+assert.equal(sent.at(-1), "pkg:1000:u.velo");
+// The package watchdog restores the last known state when nothing answers.
+const pkgTimerId = Math.max(...timers.keys());
+timers.get(pkgTimerId)();
+assert.equal(w.document.querySelector("#list input").checked, false);
+assert.equal(
+  w.document.getElementById("error").textContent,
+  "No response from Velo. Try again.",
+);
+// Acknowledged unsigned packages act without a dialog.
+w.packagesChanged([{ ...unsignedItem, acknowledged: true }]);
+toggle = w.document.querySelector("#list input");
+toggle.checked = true;
+toggle.onchange();
+assert.equal(w.document.getElementById("risk").open, false);
+assert.equal(sent.at(-1), "pkg:1000:u.velo");
+
+// Invalid signatures block the toggle, run and edit controls.
+w.packagesChanged([
+  { ...unsignedItem, signature: "invalid", signatureKey: "bad-key" },
+]);
+assert.equal(w.document.querySelector("#list input").disabled, true);
+assert.equal(w.document.querySelector("#list .run").disabled, true);
+assert.equal(w.document.querySelector("#list .edit").disabled, true);
+assert.ok(w.document.querySelector("#list .signature").textContent.includes("blocked"));
+
+// Trusted keys management in settings.
+const keyHex = "ab".repeat(32);
+w.keysChanged([{ key: keyHex, packages: ["Focus"] }]);
+assert.equal(w.document.getElementById("keysEmpty").hidden, true);
+assert.ok(w.document.querySelector("#keys .card").textContent.includes("Focus"));
+click("#keys button");
+assert.equal(sent.at(-1), "keys:revoke:" + keyHex);
+w.keysChanged([]);
+assert.equal(w.document.getElementById("keysEmpty").hidden, false);
+
 // Update checks: manual button, result rendering and the release link.
 click("#checkUpdate");
 assert.equal(sent.at(-1), "updates");
@@ -164,6 +227,18 @@ boxes[2].onchange();
 click("#save");
 assert.equal(sent.at(-1), "save:1101");
 w.saved(true);
+
+// Save watchdog: a stuck "Saving…" recovers when the backend never answers.
+boxes[2].checked = false;
+boxes[2].onchange();
+click("#save");
+const saveTimerId = Math.max(...timers.keys());
+timers.get(saveTimerId)();
+assert.equal(w.document.getElementById("save").disabled, false);
+assert.equal(
+  w.document.getElementById("status").textContent,
+  "No response from Velo. Try saving again.",
+);
 
 // Clear the pending shell-response watchdog so the test process can exit.
 w.shellChanged({ order: [], error: "" });

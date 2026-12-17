@@ -7,6 +7,7 @@ mod install;
 mod manifest;
 mod prefs;
 mod runtime;
+mod trust;
 
 #[cfg(windows)]
 mod desktop;

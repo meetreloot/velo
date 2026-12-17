@@ -28,6 +28,36 @@ jobs:
       - name: Rust tests (manifest, WASM runtime, preferences, geometry)
         run: cargo test --locked
 
+  cli-tests:
+    name: CLI tests (Bun)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install the wasm target for build tests
+        run: rustup target add wasm32-unknown-unknown
+      - name: CLI unit tests
+        run: bun test
+        working-directory: cli
+      - name: End-to-end smoke (init, build, keygen, sign, pack, verify)
+        run: |
+          set -euo pipefail
+          cli="$GITHUB_WORKSPACE/cli/src/index.ts"
+          work="$(mktemp -d)"
+          cd "$work"
+          bun "$cli" init demo
+          cd demo
+          bun "$cli" build
+          bun "$cli" keygen ci-key
+          bun "$cli" sign --yes
+          bun "$cli" pack
+          bun "$cli" verify demo.velo
+
   build:
     name: Test, build and verify Windows packages
     runs-on: windows-2022
@@ -77,7 +107,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [build, portable-tests]
+    needs: [build, portable-tests, cli-tests]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

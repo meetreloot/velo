@@ -41,6 +41,11 @@
     <small id="note">WebAssembly modules run inside Velo without access to files or the network.</small>
     <h2>Window</h2>
     <label>Always on top<small>Keep the Velo window in the foreground.</small><input type="checkbox"></label>
+    <div id="keysSection">
+      <h2>Trusted keys</h2>
+      <div id="keys"></div>
+      <small id="keysEmpty">No trusted keys pinned yet. Signed packages offer a "Trust this key" button in the library.</small>
+    </div>
     <p id="empty" hidden>Nothing matches your query.</p>
   </article>
   <article id="info" hidden>
@@ -127,6 +132,12 @@
   <small>Run the module again after changing its options.</small>
   <small id="editError" role="alert"></small>
   <footer><button id="cancel">Close</button><button id="apply">Save</button></footer>
+</dialog>
+<dialog id="risk" aria-labelledby="riskTitle">
+  <h2 id="riskTitle">Unsigned package</h2>
+  <p id="riskText"></p>
+  <label class="card">Don't ask again for this package<small>Also allows it to run on startup</small><input type="checkbox" id="riskSkip"></label>
+  <footer><button id="riskCancel">Cancel</button><button id="riskContinue">Continue anyway</button></footer>
 </dialog>
 <script>/*JS*/</script>
 </body></html>

@@ -2,9 +2,26 @@
 
 `.velo` is a ZIP (Store or Deflate) with files at the root, no outer folder. [Ready-made example](examples/focus.velo) · [Sources](examples/focus).
 
+Packages are built with the **Velo CLI** (`@velo-cli/cli`, Bun only — no npm). The required flow is `init → build → sign → pack`; unsigned packages still install, but Velo asks for an explicit risk confirmation before enabling or running them.
+
+## The CLI
+
+Install [Bun](https://bun.sh), then from the repository's `cli` directory run `bun link` — this registers the `velo` command globally through Bun. Without linking, every command also works as `bun cli/src/index.ts <command>`.
+
+| Command | What it does |
+|---|---|
+| `velo init <name> [--profile]` | Scaffold a package: a compute module by default, or a Windows profile with `--profile` |
+| `velo build` | Compile `main.rs` to `main.wasm` for `wasm32-unknown-unknown` (profiles skip this) |
+| `velo keygen [id]` | Create an Ed25519 signing key; the private key stays in `~/.velo-cli` (or `$VELO_CLI_HOME`) |
+| `velo sign [--key <id>] [--yes]` | Show what will be signed, ask for consent and write `signature.json` (`--yes` for CI) |
+| `velo pack` | Validate everything and write `<id>.velo` |
+| `velo verify <file.velo>` | Check structure and signature offline; exits non-zero on a broken signature |
+
+`velo build` needs Rust with the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`; the CLI also tries this automatically).
+
 ## Windows profile
 
-Create a UTF-8 `manifest.json` and a non-empty `main.rs` (a comment is enough for a profile). Example:
+A profile is a UTF-8 `manifest.json` plus a non-empty `main.rs` (a comment is enough). Example:
 
 ```json
 {"id":"focus","name":"Focus","version":"1.0","desktop":{"hide":true,"tasks":false,"dark":true,"glass":false}}
@@ -20,18 +37,18 @@ Create a UTF-8 `manifest.json` and a non-empty `main.rs` (a comment is enough fo
 
 Omitted parameters are not offered. Installing and running a module does not change Windows by itself. The **Profile** button shows recommendations; every change is confirmed with a separate click. Undo remains available even after the package is removed.
 
-From the `examples/focus` directory in PowerShell:
+From the `examples/focus` directory:
 
-```powershell
-Compress-Archive -Path manifest.json,main.rs -DestinationPath focus.zip
-Rename-Item focus.zip focus.velo
+```sh
+velo sign --key velo-examples   # or your own key from `velo keygen`
+velo pack                       # writes focus.velo
 ```
 
 Import the file via **Customize Windows → Extensions**. Importing a package with the same ID updates it in place; individual settings and flags are kept. Removing a package from the library deletes its copy and individual settings from `%LOCALAPPDATA%\Velo\extensions`.
 
 ## Compute modules
 
-Add `main.wasm` (up to 512 KiB) to enable the **Run** button. Velo does not compile sources on the user's machine. Example `main.rs`:
+Add `main.wasm` (up to 512 KiB) to enable the **Run** button. Velo does not compile sources on the user's machine — `velo build` does it on yours. Example `main.rs`:
 
 ```rust
 #[link(wasm_import_module = "velo")]
@@ -47,11 +64,10 @@ pub extern "C" fn velo_run() -> i32 {
 {"id":"double","name":"Double","version":"1","settings":[{"key":"number","type":"integer","default":21}]}
 ```
 
-```powershell
-rustup target add wasm32-unknown-unknown
-rustc --edition=2021 --target wasm32-unknown-unknown --crate-type cdylib -C opt-level=z -C strip=symbols main.rs -o main.wasm
-Compress-Archive -Path manifest.json,main.rs,main.wasm -DestinationPath double.zip
-Rename-Item double.zip double.velo
+```sh
+velo build   # rustc --target wasm32-unknown-unknown, optimized for size
+velo sign
+velo pack    # writes double.velo
 ```
 
 Expected result on the card: `42`. Every run creates a fresh instance. Autostart is enabled in the module settings. No WASI, no access to Windows, files or the network. Budget: 500,000 wasmi fuel units and 4 MiB of linear memory.
@@ -73,14 +89,20 @@ A package may include `signature.json` (up to 4 KiB) with an Ed25519 signature o
 {"keyId":"my-key","publicKey":"<64 hex chars>","signature":"<128 hex chars>"}
 ```
 
-The signed message is `velo-package-v1\0` followed by, for each entry except `signature.json` sorted by name, the file name, a zero byte and the SHA-256 digest of its contents. Velo verifies the signature on every load and shows the status on the card:
+The signed message is the SHA-256 of `velo-package-v1\0` followed by, for each entry except `signature.json` sorted by name, the file name, a zero byte and the SHA-256 digest of its contents. `velo sign` produces exactly this; Velo verifies it on every load and shows the status on the card:
 
-- **Unsigned** — no `signature.json`; structural checks only.
+- **Unsigned** — no `signature.json`. Enabling or running asks for a risk confirmation; "Don't ask again" stores an acknowledgement next to the package and also allows autostart. Without it, unsigned modules never run on startup.
 - **Signed · trusted key** — the signature is valid and the key is pinned.
 - **Signed · key not trusted yet** — the signature is valid but the key is not pinned. The **Trust this key** button pins it after a confirmation.
-- **Signature check failed** — the signature or the signed content does not match.
+- **Signature check failed · blocked** — the signature or the signed content does not match. The package cannot be enabled, edited or run.
 
-Pinned keys are stored as a hex array in `trusted-keys.json` inside the Velo data folder (`%LOCALAPPDATA%\Velo`, or `data` in Portable mode). Trusting a key applies to every package signed with it; delete the file to revoke all pins.
+Pinned keys are managed under **Preferences → Extensions → Trusted keys** (revoke per key) and stored as a hex array in `trusted-keys.json` inside the Velo data folder (`%LOCALAPPDATA%\Velo`, or `data` in Portable mode). Trusting a key applies to every package signed with it.
+
+The example package is signed with the published `velo-examples` key:
+
+```
+b0e26fb5a77bd75589b4d17375f238e4ae34ce38b92e20b6864c4338c3771af7
+```
 
 ## Velo 0.2 additions
 

@@ -44,4 +44,4 @@ Both editions require the [Microsoft Edge WebView2 Runtime](https://developer.mi
 
 Try the [Focus profile](examples/focus.velo) to hide the taskbar automatically, simplify its buttons, and switch to a dark theme. Import it under **Extensions → Profile** and choose which changes to apply.
 
-Velo uses its own package format. Windhawk mods are not compatible. See the [extension guide](DOCS.md) to create your own.
+Velo uses its own package format. Windhawk mods are not compatible. Build yours with the Bun-based CLI in [`cli`](cli) (`velo init → build → sign → pack`) — see the [extension guide](DOCS.md). Unsigned packages ask for a risk confirmation before they run.

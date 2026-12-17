@@ -127,6 +127,13 @@ dialog footer { margin-top: 12px; padding: 12px 0; justify-content: end; }
 #modified[aria-pressed=true] { background:#4cc2ff20; }
 #fields select { display:block; margin-top:6px; }
 #fields output { margin-left:12px; color:var(--accent); }
+#keys .card { display:flex; align-items:center; gap:12px; }
+#keys .card > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+#keys button { background:#ffffff0f; border:1px solid #ffffff12; color:#eee; height:28px; font-size:12px; flex-shrink:0; }
+#keys button:hover { color:#ff8e86; background:#c42b1c38; }
+#riskContinue { background:var(--accent); color:black; }
+#riskContinue:hover { background:#67cbff; }
+#risk p { color:#b5b5b5; margin:8px 0 14px; }
 #manager #findPackage { margin-top:14px; }
 #layout { margin-top:12px; }
 #zones { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:14px 0; }

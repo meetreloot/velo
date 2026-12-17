@@ -13,6 +13,7 @@ use wry::{WebView, WebViewBuilder};
 pub enum Job {
     Shell(String),
     Packages(String, Option<PathBuf>),
+    Keys(String),
     UpdateCheck,
 }
 
@@ -189,6 +190,11 @@ impl ApplicationHandler<String> for App {
                             .unwrap_or_else(|err| serde_json::Value::String(err.to_string()));
                         format!("pkg-result:{result}")
                     }
+                    Job::Keys(command) => {
+                        let result = crate::packages::keys(&command)
+                            .unwrap_or_else(|err| serde_json::Value::String(err.to_string()));
+                        format!("keys-result:{result}")
+                    }
                     // The network call gets its own thread so it cannot delay shell jobs.
                     Job::UpdateCheck => {
                         let proxy = proxy.clone();
@@ -262,6 +268,7 @@ impl ApplicationHandler<String> for App {
                 self.dispatch(Job::Packages("install".into(), picked));
             }
             cmd if cmd.starts_with("pkg:") => self.dispatch(Job::Packages(cmd[4..].into(), None)),
+            cmd if cmd.starts_with("keys:") => self.dispatch(Job::Keys(cmd[5..].into())),
             cmd if cmd.starts_with("layout:") => {
                 let result = self.layout.handle(&cmd[7..]);
                 self.evaluate(format!("layoutChanged({result})"));
@@ -294,6 +301,9 @@ impl ApplicationHandler<String> for App {
             }
             cmd if cmd.starts_with("pkg-result:") => {
                 self.evaluate(format!("packagesChanged({})", &cmd[11..]))
+            }
+            cmd if cmd.starts_with("keys-result:") => {
+                self.evaluate(format!("keysChanged({})", &cmd[12..]))
             }
             cmd if cmd.starts_with("update-result:") => {
                 self.evaluate(format!("updateChecked({})", &cmd[14..]))

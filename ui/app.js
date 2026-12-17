@@ -24,7 +24,10 @@ function selectTab(name) {
     byId(tab.dataset.tab).hidden = !active;
   }
 }
-for (const tab of tabs) tab.onclick = () => selectTab(tab.dataset.tab);
+for (const tab of tabs) tab.onclick = () => {
+  selectTab(tab.dataset.tab);
+  if (tab.dataset.tab === 'extensions') send('keys:list');
+};
 query.oninput = () => {
   selectTab('extensions');
   const text = query.value.trim().toLowerCase();
@@ -36,7 +39,9 @@ query.oninput = () => {
   const headings = panel.querySelectorAll('h2');
   headings[0].hidden = byId('note').hidden = !(matches[0] || matches[1]);
   headings[1].hidden = !matches[2];
-  byId('empty').hidden = matches.some(Boolean);
+  const keysSection = byId('keysSection');
+  keysSection.hidden = !!text && !keysSection.textContent.toLowerCase().includes(text);
+  byId('empty').hidden = matches.some(Boolean) || !keysSection.hidden;
 };
 
 function navigate(tab) {
@@ -48,6 +53,7 @@ function navigate(tab) {
     query.oninput();
     selectTab(tab);
     statusLine.textContent = 'Ready';
+    if (tab === 'extensions') send('keys:list');
   } else if (bits() !== stored && !confirm('Close without saving changes?')) return;
   panel.hidden = !open;
   document.querySelector('main').hidden = open;
@@ -64,13 +70,22 @@ byId('settings').onclick = () => navigate('extensions');
 for (const input of inputs) input.onchange = () => {
   statusLine.textContent = bits() === stored ? 'Ready' : 'Unsaved changes';
 };
+let saveTimer = null;
 byId('save').onclick = () => {
   pending = bits();
   byId('save').disabled = true;
   statusLine.textContent = 'Saving…';
+  // Recover if the backend never answers instead of staying stuck on "Saving…".
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    pending = null;
+    byId('save').disabled = false;
+    statusLine.textContent = 'No response from Velo. Try saving again.';
+  }, 15000);
   send('save:' + pending);
 };
 function saved(ok) {
+  clearTimeout(saveTimer);
   if (ok) { stored = pending; if (stored[0] === "0") results.clear(); }
   pending = null;
   byId('save').disabled = false;
@@ -153,7 +168,41 @@ function editPackage(item) {
   };
   options.showModal();
 }
+const risk = byId('risk');
+let riskAction = null;
+let pkgTimer = null;
+let lastPackages = [];
+function armPkgWatchdog() {
+  clearTimeout(pkgTimer);
+  pkgTimer = setTimeout(() => {
+    if (lastPackages.length) packagesChanged(lastPackages);
+    byId('error').textContent = 'No response from Velo. Try again.';
+  }, 15000);
+}
+// Unsigned packages need an explicit risk confirmation before enable/run.
+function withRisk(item, action) {
+  if (item.signature !== 'unsigned' || item.acknowledged) {
+    armPkgWatchdog();
+    send(action);
+    return;
+  }
+  riskAction = { name: item.name, action };
+  byId('riskText').textContent = `"${item.manifest?.name ?? item.name}" is not signed, so its author cannot be verified. Continue at your own risk?`;
+  byId('riskSkip').checked = false;
+  risk.showModal();
+}
+byId('riskCancel').onclick = () => {
+  risk.close();
+  if (lastPackages.length) packagesChanged(lastPackages);
+};
+byId('riskContinue').onclick = () => {
+  risk.close();
+  if (byId('riskSkip').checked) send('pkg:ack:' + riskAction.name);
+  armPkgWatchdog();
+  send(riskAction.action);
+};
 function packagesChanged(result) {
+  clearTimeout(pkgTimer);
   if (options.open && typeof result === 'string') {
     byId('editError').textContent = result;
     return;
@@ -161,6 +210,7 @@ function packagesChanged(result) {
   options.close();
   byId('error').textContent = typeof result === 'string' ? result : '';
   if (!Array.isArray(result)) return;
+  lastPackages = result;
   const names = new Set(result.map(item => item.name));
   for (const key of results.keys()) if (!names.has(key)) results.delete(key);
   const enabled = stored[0] === '1';
@@ -168,6 +218,8 @@ function packagesChanged(result) {
   byId('counter').textContent = enabled ? `Enabled: ${count} of ${result.length}` : 'Extensions are disabled in settings';
   byId('blank').hidden = result.length !== 0;
   const list = byId('list');
+  const scroll = list.scrollTop;
+  const focused = document.activeElement?.dataset?.focus;
   list.replaceChildren();
   for (const item of result) {
     const card = byId('package').content.cloneNode(true);
@@ -181,33 +233,23 @@ function packagesChanged(result) {
         Object.entries(m.desktop).some(([key, v]) => other.manifest && other.manifest.desktop[key] === !v));
       if (conflicts.length) meta.textContent += ' · Conflicting values: ' + conflicts.map(c => c.manifest.name).join(', ');
     }
+    const blocked = item.signature === 'invalid';
     const toggle = card.querySelector('input');
     toggle.checked = enabled && item.flags?.[0] === '1';
-    toggle.disabled = !enabled || !!item.error;
-    card.querySelector('.edit').disabled = !!item.error;
-    const badge = card.querySelector('.signature');
-    const signatureText = {trusted: 'Signed · trusted key', untrusted: 'Signed · key not trusted yet',
-      invalid: 'Signature check failed'}[item.signature];
-    if (signatureText) {
-      badge.textContent = signatureText + (item.signatureKey ? ` · ${item.signatureKey}` : '');
-      badge.hidden = false;
-    }
-    if (item.signature === 'untrusted') {
-      const trust = document.createElement('button');
-      trust.className = 'trust';
-      trust.textContent = 'Trust this key';
-      trust.onclick = () => {
-        if (confirm(`Trust key "${item.signatureKey}" for every package signed with it?`)) send('pkg:trust:' + item.name);
-      };
-      card.querySelector('.actions').prepend(trust);
-    }
+    toggle.disabled = !enabled || !!item.error || blocked;
+    toggle.dataset.focus = 'toggle:' + item.name;
+    const edit = card.querySelector('.edit');
+    edit.disabled = !!item.error || blocked;
+    edit.dataset.focus = 'edit:' + item.name;
     const run = card.querySelector('.run');
-    run.disabled = !toggle.checked || !item.runnable;
-    run.onclick = () => send('pkg:run:' + item.name);
+    run.disabled = !toggle.checked || !item.runnable || blocked;
+    run.dataset.focus = 'run:' + item.name;
+    run.onclick = () => withRisk(item, 'pkg:run:' + item.name);
     if (Object.keys(item.manifest?.desktop ?? {}).length) {
       const preset = document.createElement('button');
       preset.textContent = 'Profile';
       preset.disabled = !toggle.checked;
+      preset.dataset.focus = 'profile:' + item.name;
       preset.onclick = () => showLibrary(false, item.manifest);
       run.before(preset);
       run.hidden = !item.runnable;
@@ -220,18 +262,74 @@ function packagesChanged(result) {
     }
     output.textContent = results.get(item.name)?.text ?? (!item.runnable && !item.error && !run.hidden ? 'Sources without main.wasm' : '');
     output.hidden = !output.textContent;
+    const badge = card.querySelector('.signature');
+    const signatureText = {trusted: 'Signed · trusted key', untrusted: 'Signed · key not trusted yet',
+      invalid: 'Signature check failed · blocked'}[item.signature];
+    if (signatureText) {
+      badge.textContent = signatureText + (item.signatureKey ? ` · ${item.signatureKey}` : '');
+      badge.hidden = false;
+    }
+    if (item.signature === 'untrusted') {
+      const trust = document.createElement('button');
+      trust.className = 'trust';
+      trust.textContent = 'Trust this key';
+      trust.dataset.focus = 'trust:' + item.name;
+      trust.onclick = () => {
+        if (confirm(`Trust key "${item.signatureKey}" for every package signed with it?`)) {
+          armPkgWatchdog();
+          send('pkg:trust:' + item.name);
+        }
+      };
+      card.querySelector('.actions').prepend(trust);
+    }
     toggle.onchange = () => {
       const flags = Number(toggle.checked) + item.flags.slice(1);
-      toggle.checked = !toggle.checked;
-      send(`pkg:${flags}:${item.name}`);
+      const action = `pkg:${flags}:${item.name}`;
+      // Keep the user's choice visible; the backend response (or the watchdog) re-renders.
+      toggle.disabled = true;
+      if (toggle.checked) withRisk(item, action);
+      else { armPkgWatchdog(); send(action); }
     };
-    card.querySelector('.edit').onclick = () => editPackage(item);
-    card.querySelector('.remove').onclick = () => {
+    edit.onclick = () => editPackage(item);
+    const remove = card.querySelector('.remove');
+    remove.dataset.focus = 'remove:' + item.name;
+    remove.onclick = () => {
       if (confirm(`Remove "${item.name}" from Velo?`)) send('pkg:remove:' + item.name);
     };
     list.append(card);
   }
   filterPackages();
+  list.scrollTop = scroll;
+  if (focused) list.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
+}
+function keysChanged(data) {
+  const box = byId('keys');
+  box.replaceChildren();
+  const empty = byId('keysEmpty');
+  if (typeof data === 'string') {
+    empty.textContent = data;
+    empty.hidden = false;
+    return;
+  }
+  empty.textContent = 'No trusted keys pinned yet. Signed packages offer a "Trust this key" button in the library.';
+  empty.hidden = data.length !== 0;
+  for (const entry of data) {
+    const row = document.createElement('div');
+    row.className = 'card';
+    const info = document.createElement('div');
+    info.textContent = entry.key.slice(0, 16) + '…';
+    info.title = entry.key;
+    const help = document.createElement('small');
+    help.textContent = entry.packages.length ? 'Used by: ' + entry.packages.join(', ') : 'No installed package uses this key';
+    info.append(help);
+    const revoke = document.createElement('button');
+    revoke.textContent = 'Revoke';
+    revoke.onclick = () => {
+      if (confirm('Revoke this key? Packages signed with it become untrusted.')) send('keys:revoke:' + entry.key);
+    };
+    row.append(info, revoke);
+    box.append(row);
+  }
 }
 
 if (stored[0] === '1') send('pkg:startup');
@@ -289,9 +387,11 @@ function shellRequest(action) {
   shellControls(true);
   byId('shellStatus').textContent = 'Applying…';
   clearTimeout(shellTimer);
-  // Re-enable the panel if the backend never answers instead of freezing forever.
+  // Re-enable the panel and roll checkboxes back to the last known state
+  // if the backend never answers instead of freezing forever.
   shellTimer = setTimeout(() => {
-    shellControls(false);
+    if (lastState) shellChanged(lastState);
+    else shellControls(false);
     byId('shellStatus').textContent = 'No response from Velo. Try Refresh.';
   }, 15000);
   send('shell:' + action);
@@ -299,6 +399,9 @@ function shellRequest(action) {
 function shellChanged(state) {
   clearTimeout(shellTimer);
   const rows = byId('shellRows');
+  const pane = byId('personalize');
+  const scroll = pane.scrollTop;
+  const focused = document.activeElement?.dataset?.focus;
   rows.replaceChildren();
   lastState = state;
   const group = byId('group');
@@ -328,6 +431,7 @@ function shellChanged(state) {
     input.type = 'checkbox';
     input.checked = !!current.on;
     input.disabled = !!current.error;
+    input.dataset.focus = 'shell:' + key;
     input.onchange = () => shellRequest(`${key}:${input.checked ? 'on' : 'off'}`);
     label.append(hint, input);
     rows.append(label);
@@ -337,17 +441,21 @@ function shellChanged(state) {
       apply.textContent = wanted === current.on ? 'Matches the profile' :
         `From profile: turn ${wanted ? 'on' : 'off'}`;
       apply.disabled = wanted === current.on;
+      apply.dataset.focus = 'profile:' + key;
       apply.onclick = () => shellRequest(`${key}:${wanted ? 'on' : 'off'}`);
       rows.append(apply);
     }
     if (current.backup) {
       const restore = document.createElement('button');
       restore.textContent = 'Restore original value';
+      restore.dataset.focus = 'restore:' + key;
       restore.onclick = () => shellRequest(`${key}:restore`);
       rows.append(restore);
     }
   }
   byId('shellStatus').textContent = state.error || (rows.children.length ? '' : 'Nothing found');
+  pane.scrollTop = scroll;
+  if (focused) rows.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
 }
 function filterRows() { if (lastState) shellChanged(lastState); }
 byId('group').onchange = byId('filter').oninput = filterRows;
@@ -361,7 +469,7 @@ byId('resetAll').onclick = () => {
 };
 for (const btn of document.querySelectorAll('[data-open]')) btn.onclick = () => send(btn.dataset.open);
 document.addEventListener('keydown', e => {
-  if (options.open || manager.hidden) return;
+  if (options.open || risk.open || manager.hidden) return;
   if (e.key === 'Escape') byId('home').click();
   if (e.ctrlKey && e.code === 'KeyF') {
     e.preventDefault();
