@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,95 +9,102 @@
 <body>
 <header>
   <div><img draggable="false" alt="" src="https://i.postimg.cc/RVCsy8JR/7746bf42-7110-4f24-90d4-a5dc8a6784af.png"><span id="caption">Velo</span></div>
-  <button id="min" aria-label="Свернуть">─</button><button id="max" aria-label="Развернуть или восстановить">□</button>
-  <button id="close" aria-label="Закрыть окно"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9m0-9-9 9"/></svg></button>
+  <button id="min" aria-label="Minimize">─</button><button id="max" aria-label="Maximize or restore">□</button>
+  <button id="close" aria-label="Close window"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9m0-9-9 9"/></svg></button>
 </header>
 <main>
   <section>
     <div class="brand">
       <img draggable="false" alt="" src="https://i.postimg.cc/RVCsy8JR/7746bf42-7110-4f24-90d4-a5dc8a6784af.png">
-      <div><h1>Velo</h1><small>Версия {{VERSION}} · {{MODE}}</small></div>
+      <div><h1>Velo</h1><small>Version {{VERSION}} · {{MODE}}</small></div>
     </div>
-    <button id="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.25a2.5 2.5 0 0 1 4.8.9c0 1.6-2.3 2.1-2.3 3.4M12 17v.1"/></svg>О приложении</button>
-    <button id="community"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4.5 3.5V17.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM8.5 10.5h7M8.5 13.5H13"/></svg>Ссылка на сообщество</button>
+    <button id="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.25a2.5 2.5 0 0 1 4.8.9c0 1.6-2.3 2.1-2.3 3.4M12 17v.1"/></svg>About</button>
+    <button id="community"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4.5 3.5V17.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM8.5 10.5h7M8.5 13.5H13"/></svg>Community link</button>
   </section>
   <nav>
-    <button id="launch"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Настроить Windows</button>
-    <button id="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.7 3 2 .9 2.7-1.2 2 3.5-2.2 2v3.6l2.2 2-2 3.5-2.7-1.2-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.2-2-3.5 2.2-2v-3.6l-2.2-2 2-3.5 2.7 1.2 2-.9z"/></svg>Настройка параметров</button>
+    <button id="launch"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Customize Windows</button>
+    <button id="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.7 3 2 .9 2.7-1.2 2 3.5-2.2 2v3.6l2.2 2-2 3.5-2.7-1.2-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.2-2-3.5 2.2-2v-3.6l-2.2-2 2-3.5 2.7 1.2 2-.9z"/></svg>Preferences</button>
   </nav>
 </main>
 <div id="preferences" hidden>
   <aside>
-    <div class="search"><input id="query" type="search" placeholder="Поиск" aria-label="Поиск"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div>
-    <button data-tab="extensions"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Расширения</button>
-    <button data-tab="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7v.2"/></svg>О Velo</button>
+    <div class="search"><input id="query" type="search" placeholder="Search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div>
+    <button data-tab="extensions"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Extensions</button>
+    <button data-tab="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7v.2"/></svg>About Velo</button>
   </aside>
   <article id="extensions">
-    <h1>Расширения</h1>
-    <p>Управляйте дополнительными модулями и параметрами расширений Velo.</p>
-    <h2>Основные параметры</h2>
-    <label>Включить расширения <i title="Разрешает запуск пользовательских модулей">?</i><small>Разрешить Velo загружать и использовать подключённые расширения.</small><input type="checkbox"></label>
-    <small id="note">Модули WebAssembly работают внутри Velo без доступа к файлам и сети.</small>
-    <h2>Окно</h2>
-    <label>Поверх других окон<small>Закрепить окно Velo на переднем плане.</small><input type="checkbox"></label>
-    <p id="empty" hidden>Ничего не найдено по вашему запросу.</p>
+    <h1>Extensions</h1>
+    <p>Manage add-on modules and Velo extension options.</p>
+    <h2>Core options</h2>
+    <label>Enable extensions <i title="Allows running user modules">?</i><small>Let Velo load and use imported extensions.</small><input type="checkbox"></label>
+    <label>Check for updates on startup<small>Compare this version with the latest GitHub release.</small><input type="checkbox"></label>
+    <small id="note">WebAssembly modules run inside Velo without access to files or the network.</small>
+    <h2>Window</h2>
+    <label>Always on top<small>Keep the Velo window in the foreground.</small><input type="checkbox"></label>
+    <p id="empty" hidden>Nothing matches your query.</p>
   </article>
   <article id="info" hidden>
-    <h1>О Velo</h1><p>Информация о приложении и текущей сборке.</p>
-    <div class="brand"><img alt="" src="https://i.postimg.cc/RVCsy8JR/7746bf42-7110-4f24-90d4-a5dc8a6784af.png"><div>Velo<small>Версия {{VERSION}} · {{MODE}}</small></div></div>
-    <div class="card">Описание<small>Velo — приложение для персонализации Windows, вдохновлённое Windhawk. Настраивайте панель задач, оформление и расширения в одном окне.</small></div>
-    <div class="card">Платформа<small>Windows · Rust · Microsoft Edge WebView2</small></div>
+    <h1>About Velo</h1><p>Information about the app and the current build.</p>
+    <div class="brand"><img alt="" src="https://i.postimg.cc/RVCsy8JR/7746bf42-7110-4f24-90d4-a5dc8a6784af.png"><div>Velo<small>Version {{VERSION}} · {{MODE}}</small></div></div>
+    <div class="card">Description<small>Velo is a Windows personalization app inspired by Windhawk. Tune the taskbar, appearance and extensions in one window.</small></div>
+    <div class="card">Platform<small>Windows · Rust · Microsoft Edge WebView2</small></div>
+    <div class="card">Updates<small id="updateStatus">Check whether a newer version is available.</small>
+      <div class="actions"><button id="checkUpdate">Check for updates</button><button id="getUpdate" hidden>Open the latest release ↗</button></div>
+    </div>
   </article>
-  <footer><span id="status" role="status">Готово</span><button id="save">Сохранить</button><button id="back">Закрыть</button></footer>
+  <footer><span id="status" role="status">Ready</span><button id="save">Save</button><button id="back">Close</button></footer>
 </div>
 <div id="manager" hidden>
   <div class="bar">
-    <button id="home" aria-label="В главное меню">←</button>
+    <button id="home" aria-label="Back to the main menu">←</button>
     <button id="desktopTab">Windows</button>
-    <button id="layoutTab">Окна</button>
-    <button id="libraryTab">Расширения</button>
+    <button id="layoutTab">Layout</button>
+    <button id="libraryTab">Extensions</button>
     <small id="counter" hidden></small>
-    <button hidden id="install" title="Установить из файла .velo" aria-label="Установить из файла .velo">
+    <button hidden id="install" title="Install from a .velo file" aria-label="Install from a .velo file">
       <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
     </button>
   </div>
   <article id="personalize">
     <div class="toolbar">
-      <select id="group" aria-label="Раздел Windows"><option value="">Все разделы</option></select>
-      <input type="search" id="filter" placeholder="Поиск настроек · Ctrl+F" aria-label="Поиск настроек">
-      <button id="modified" aria-pressed="false">Изменённые</button>
+      <select id="group" aria-label="Windows section"><option value="">All sections</option></select>
+      <input type="search" id="filter" placeholder="Search settings · Ctrl+F" aria-label="Search settings">
+      <button id="modified" aria-pressed="false">Modified</button>
     </div>
     <small id="profile"></small>
-    <p>Изменения действуют для вашей учётной записи и сохраняются после закрытия Velo.</p>
+    <p>Changes apply to your user account and persist after Velo closes.</p>
     <div class="actions shortcuts">
-      <button data-open="background">Обои ↗</button><button data-open="desktop-icons">Темы ↗</button>
-      <button data-open="display">Мониторы ↗</button><button data-open="data">Папка Velo ↗</button>
+      <button data-open="background">Wallpaper ↗</button><button data-open="desktop-icons">Themes ↗</button>
+      <button data-open="display">Displays ↗</button><button data-open="data">Velo folder ↗</button>
     </div>
     <div id="shellRows"></div>
     <small role="status" id="shellStatus"></small>
-    <p>Если оформление не изменилось сразу, выйдите из учётной записи и войдите снова.</p>
-    <div class="actions"><button id="resetAll">Восстановить всё</button><button id="refresh">Обновить</button><button id="system">Параметры Windows ↗</button></div>
+    <p>If the appearance did not change right away, sign out and sign in again.</p>
+    <div class="actions"><button id="resetAll">Restore all</button><button id="refresh">Refresh</button><button id="system">Windows Settings ↗</button></div>
   </article>
   <article id="layout" hidden>
-    <h1>Управление окнами</h1>
-    <p>Для размещения выберите открытое окно обычного размера. Свёрнутые и развёрнутые окна пропускаются.</p>
-    <div class="toolbar"><select id="windows" aria-label="Открытые окна"></select><button id="reloadWindows">Обновить</button></div>
+    <h1>Window management</h1>
+    <p>Pick an open window of a regular size to place it. Minimized and maximized windows are skipped.</p>
+    <div class="toolbar"><select id="windows" aria-label="Open windows"></select><button id="reloadWindows">Refresh</button></div>
     <div id="zones">
-      <button data-zone="left">← Левая половина</button><button data-zone="right">Правая половина →</button>
-      <button data-zone="top">↑ Верхняя половина</button><button data-zone="bottom">↓ Нижняя половина</button>
-      <button data-zone="center">По центру</button><button data-open="snap">Параметры Snap ↗</button>
-      <button data-zone="pin">Поверх других окон</button><button data-zone="unpin">Открепить</button>
+      <button data-zone="left">← Left half</button><button data-zone="right">Right half →</button>
+      <button data-zone="top">↑ Top half</button><button data-zone="bottom">↓ Bottom half</button>
+      <button data-zone="top-left">↖ Top-left quarter</button><button data-zone="top-right">↗ Top-right quarter</button>
+      <button data-zone="bottom-left">↙ Bottom-left quarter</button><button data-zone="bottom-right">↘ Bottom-right quarter</button>
+      <button data-zone="center">Center</button><button data-zone="monitor">Next monitor ⇄</button>
+      <button data-zone="pin">Always on top</button><button data-zone="unpin">Unpin</button>
+      <button data-open="snap">Snap settings ↗</button>
     </div>
-    <h2>Рабочее пространство</h2>
-    <p>Снимок расположения окон хранится до выхода из Velo.</p>
-    <div class="actions"><button id="snapshot">Сохранить расположение</button><button id="restoreLayout" disabled>Восстановить</button></div>
+    <h2>Workspace</h2>
+    <p>The window layout snapshot is kept until you exit Velo.</p>
+    <div class="actions"><button id="snapshot">Save layout</button><button id="restoreLayout" disabled>Restore</button></div>
     <small id="layoutStatus" role="status"></small>
   </article>
   <div id="library" hidden>
-  <input type="search" id="findPackage" placeholder="Поиск по названию, автору и категории" aria-label="Поиск расширений">
+  <input type="search" id="findPackage" placeholder="Search by name, author and category" aria-label="Search extensions">
   <small role="alert" id="error"></small>
   <div id="list"></div>
-  <div id="blank" hidden>Нет установленных расширений<small>Нажмите кнопку загрузки сверху, чтобы установить файл .velo</small></div>
+  <div id="blank" hidden>No extensions installed<small>Use the download button above to install a .velo file</small></div>
 </div>
 </div>
 <template id="package">
@@ -106,19 +113,19 @@
     <small></small>
     <output hidden></output>
     <div class="actions">
-      <button class="run">Запуск</button>
-      <button class="edit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>Настройки</button>
-      <button class="remove"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Удалить</button>
+      <button class="run">Run</button>
+      <button class="edit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>Settings</button>
+      <button class="remove"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Remove</button>
     </div>
   </div>
 </template>
 <dialog id="options" aria-labelledby="name">
   <h2 id="name"></h2>
   <div id="fields"></div>
-  <label class="card">Автозапуск модуля<small>Запускать вместе с Velo</small><input type="checkbox"></label>
-  <small>После изменения параметров запустите модуль снова.</small>
+  <label class="card">Run on startup<small>Start together with Velo</small><input type="checkbox"></label>
+  <small>Run the module again after changing its options.</small>
   <small id="editError" role="alert"></small>
-  <footer><button id="cancel">Закрыть</button><button id="apply">Сохранить</button></footer>
+  <footer><button id="cancel">Close</button><button id="apply">Save</button></footer>
 </dialog>
 <script>/*JS*/</script>
 </body></html>

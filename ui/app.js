@@ -13,7 +13,9 @@ const query = byId('query');
 const statusLine = byId('status');
 let stored = '{{BITS}}';
 let pending = null;
-const bits = () => `${Number(inputs[0].checked)}00${Number(inputs[1].checked)}`;
+// Settings bit positions: extensions, update checks, reserved, always on top.
+const BIT_INDEX = [0, 1, 3];
+const bits = () => `${Number(inputs[0].checked)}${Number(inputs[1].checked)}0${Number(inputs[2].checked)}`;
 
 function selectTab(name) {
   for (const tab of tabs) {
@@ -32,8 +34,8 @@ query.oninput = () => {
     return !card.hidden;
   });
   const headings = panel.querySelectorAll('h2');
-  headings[0].hidden = byId('note').hidden = !matches[0];
-  headings[1].hidden = !matches[1];
+  headings[0].hidden = byId('note').hidden = !(matches[0] || matches[1]);
+  headings[1].hidden = !matches[2];
   byId('empty').hidden = matches.some(Boolean);
 };
 
@@ -41,15 +43,15 @@ function navigate(tab) {
   if (pending !== null) return;
   const open = Boolean(tab);
   if (open) {
-    inputs.forEach((input, index) => input.checked = stored[index * 3] === '1');
+    inputs.forEach((input, index) => input.checked = stored[BIT_INDEX[index]] === '1');
     query.value = '';
     query.oninput();
     selectTab(tab);
-    statusLine.textContent = 'Готово';
-  } else if (bits() !== stored && !confirm('Закрыть без сохранения изменений?')) return;
+    statusLine.textContent = 'Ready';
+  } else if (bits() !== stored && !confirm('Close without saving changes?')) return;
   panel.hidden = !open;
   document.querySelector('main').hidden = open;
-  byId('caption').textContent = open ? 'Настройки Velo' : 'Velo';
+  byId('caption').textContent = open ? 'Velo Settings' : 'Velo';
   send(open ? 'settings' : 'home');
 }
 byId('close').onclick = () => panel.hidden ? send('close') : navigate();
@@ -60,20 +62,20 @@ byId('community').onclick = () => send('github');
 byId('about').onclick = () => navigate('info');
 byId('settings').onclick = () => navigate('extensions');
 for (const input of inputs) input.onchange = () => {
-  statusLine.textContent = bits() === stored ? 'Готово' : 'Есть несохранённые изменения';
+  statusLine.textContent = bits() === stored ? 'Ready' : 'Unsaved changes';
 };
 byId('save').onclick = () => {
   pending = bits();
   byId('save').disabled = true;
-  statusLine.textContent = 'Сохранение…';
+  statusLine.textContent = 'Saving…';
   send('save:' + pending);
 };
 function saved(ok) {
   if (ok) { stored = pending; if (stored[0] === "0") results.clear(); }
   pending = null;
   byId('save').disabled = false;
-  statusLine.textContent = !ok ? 'Ошибка записи настроек' :
-    bits() === stored ? 'Сохранено' : 'Есть несохранённые изменения';
+  statusLine.textContent = !ok ? 'Failed to save settings' :
+    bits() === stored ? 'Saved' : 'Unsaved changes';
 }
 
 for (const direction of ['n','s','e','w','ne','nw','se','sw']) {
@@ -163,7 +165,7 @@ function packagesChanged(result) {
   for (const key of results.keys()) if (!names.has(key)) results.delete(key);
   const enabled = stored[0] === '1';
   const count = result.filter(item => item.flags?.[0] === '1').length;
-  byId('counter').textContent = enabled ? `Включено: ${count} из ${result.length}` : 'Расширения отключены в настройках';
+  byId('counter').textContent = enabled ? `Enabled: ${count} of ${result.length}` : 'Extensions are disabled in settings';
   byId('blank').hidden = result.length !== 0;
   const list = byId('list');
   list.replaceChildren();
@@ -177,7 +179,7 @@ function packagesChanged(result) {
       meta.textContent = [meta.textContent, m.author, m.category, m.description].filter(Boolean).join(' · ');
       const conflicts = result.filter(other => other !== item && other.flags?.[0] === '1' &&
         Object.entries(m.desktop).some(([key, v]) => other.manifest && other.manifest.desktop[key] === !v));
-      if (conflicts.length) meta.textContent += ' · Разные параметры: ' + conflicts.map(c => c.manifest.name).join(', ');
+      if (conflicts.length) meta.textContent += ' · Conflicting values: ' + conflicts.map(c => c.manifest.name).join(', ');
     }
     const toggle = card.querySelector('input');
     toggle.checked = enabled && item.flags?.[0] === '1';
@@ -188,7 +190,7 @@ function packagesChanged(result) {
     run.onclick = () => send('pkg:run:' + item.name);
     if (Object.keys(item.manifest?.desktop ?? {}).length) {
       const preset = document.createElement('button');
-      preset.textContent = 'Профиль';
+      preset.textContent = 'Profile';
       preset.disabled = !toggle.checked;
       preset.onclick = () => showLibrary(false, item.manifest);
       run.before(preset);
@@ -198,9 +200,9 @@ function packagesChanged(result) {
     const signature = JSON.stringify([item.manifest, item.values]);
     if (!toggle.checked || results.get(item.name)?.signature !== signature) results.delete(item.name);
     if (item.output !== undefined || item.failure) {
-      results.set(item.name, {signature, text: item.failure ? `Ошибка: ${item.failure}` : item.output});
+      results.set(item.name, {signature, text: item.failure ? `Error: ${item.failure}` : item.output});
     }
-    output.textContent = results.get(item.name)?.text ?? (!item.runnable && !item.error && !run.hidden ? 'Исходники без main.wasm' : '');
+    output.textContent = results.get(item.name)?.text ?? (!item.runnable && !item.error && !run.hidden ? 'Sources without main.wasm' : '');
     output.hidden = !output.textContent;
     toggle.onchange = () => {
       const flags = Number(toggle.checked) + item.flags.slice(1);
@@ -209,7 +211,7 @@ function packagesChanged(result) {
     };
     card.querySelector('.edit').onclick = () => editPackage(item);
     card.querySelector('.remove').onclick = () => {
-      if (confirm(`Удалить «${item.name}» из Velo?`)) send('pkg:remove:' + item.name);
+      if (confirm(`Remove "${item.name}" from Velo?`)) send('pkg:remove:' + item.name);
     };
     list.append(card);
   }
@@ -217,6 +219,25 @@ function packagesChanged(result) {
 }
 
 if (stored[0] === '1') send('pkg:startup');
+if (stored[1] === '1') send('updates');
+
+byId('checkUpdate').onclick = () => {
+  byId('updateStatus').textContent = 'Checking for updates…';
+  byId('getUpdate').hidden = true;
+  send('updates');
+};
+byId('getUpdate').onclick = () => send('releases');
+function updateChecked(data) {
+  byId('getUpdate').hidden = true;
+  if (data.error) {
+    byId('updateStatus').textContent = `Update check failed: ${data.error}`;
+  } else if (data.update) {
+    byId('updateStatus').textContent = `Version ${data.latest} is available (you have ${data.current}).`;
+    byId('getUpdate').hidden = false;
+  } else {
+    byId('updateStatus').textContent = `Velo ${data.current} is up to date.`;
+  }
+}
 
 function filterPackages() {
   const q = byId('findPackage').value.trim().toLowerCase();
@@ -232,7 +253,7 @@ function showLibrary(library, preset = null) {
   byId('group').value = '';
   byId('filter').value = '';
   byId('modified').setAttribute('aria-pressed', false);
-  byId('profile').textContent = preset ? `Профиль «${preset.name}» · выберите изменения ниже` : '';
+  byId('profile').textContent = preset ? `Profile "${preset.name}" · choose the changes below` : '';
   byId('shellRows').replaceChildren();
   byId('personalize').hidden = library;
   for (const id of ['library', 'install', 'counter']) byId(id).hidden = !library;
@@ -244,12 +265,23 @@ byId('desktopTab').onclick = () => showLibrary(false);
 byId('libraryTab').onclick = () => showLibrary(true);
 byId('system').onclick = () => send('taskbar-settings');
 byId('refresh').onclick = () => send('shell:read');
+let shellTimer = null;
+function shellControls(disabled) {
+  for (const control of byId('shellRows').querySelectorAll('button,input')) control.disabled = disabled;
+}
 function shellRequest(action) {
-  for (const control of byId('shellRows').querySelectorAll('button,input')) control.disabled = true;
-  byId('shellStatus').textContent = 'Применение…';
+  shellControls(true);
+  byId('shellStatus').textContent = 'Applying…';
+  clearTimeout(shellTimer);
+  // Re-enable the panel if the backend never answers instead of freezing forever.
+  shellTimer = setTimeout(() => {
+    shellControls(false);
+    byId('shellStatus').textContent = 'No response from Velo. Try Refresh.';
+  }, 15000);
   send('shell:' + action);
 }
 function shellChanged(state) {
+  clearTimeout(shellTimer);
   const rows = byId('shellRows');
   rows.replaceChildren();
   lastState = state;
@@ -286,20 +318,20 @@ function shellChanged(state) {
     const wanted = profile?.desktop[key];
     if (typeof wanted === 'boolean' && !current.error) {
       const apply = document.createElement('button');
-      apply.textContent = wanted === current.on ? 'Совпадает с профилем' :
-        `По профилю: ${wanted ? 'включить' : 'выключить'}`;
+      apply.textContent = wanted === current.on ? 'Matches the profile' :
+        `From profile: turn ${wanted ? 'on' : 'off'}`;
       apply.disabled = wanted === current.on;
       apply.onclick = () => shellRequest(`${key}:${wanted ? 'on' : 'off'}`);
       rows.append(apply);
     }
     if (current.backup) {
       const restore = document.createElement('button');
-      restore.textContent = 'Вернуть исходное значение';
+      restore.textContent = 'Restore original value';
       restore.onclick = () => shellRequest(`${key}:restore`);
       rows.append(restore);
     }
   }
-  byId('shellStatus').textContent = state.error || (rows.children.length ? '' : 'Ничего не найдено');
+  byId('shellStatus').textContent = state.error || (rows.children.length ? '' : 'Nothing found');
 }
 function filterRows() { if (lastState) shellChanged(lastState); }
 byId('group').onchange = byId('filter').oninput = filterRows;
@@ -309,7 +341,7 @@ byId('modified').onclick = event => {
   filterRows();
 };
 byId('resetAll').onclick = () => {
-  if (confirm('Вернуть исходные значения всех параметров Windows, включая скрытые фильтром?')) shellRequest('restore');
+  if (confirm('Restore the original values of all Windows parameters, including those hidden by the filter?')) shellRequest('restore');
 };
 for (const btn of document.querySelectorAll('[data-open]')) btn.onclick = () => send(btn.dataset.open);
 document.addEventListener('keydown', e => {
@@ -339,6 +371,6 @@ function layoutChanged(data) {
   if (data.selected !== undefined) windowsList.selectedIndex = data.selected;
   for (const btn of document.querySelectorAll('[data-zone]')) btn.disabled = !data.titles.length;
   byId('restoreLayout').disabled = !data.saved;
-  byId('layoutStatus').textContent = data.op === 'list' ? `Доступно окон: ${data.titles.length}` :
-    data.count ? `Обработано окон: ${data.count}` : 'Нет подходящих окон или действие недоступно.';
+  byId('layoutStatus').textContent = data.op === 'list' ? `Available windows: ${data.titles.length}` :
+    data.count ? `Windows processed: ${data.count}` : 'No suitable windows or the action is unavailable.';
 }

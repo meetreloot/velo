@@ -55,6 +55,10 @@ click("#layoutTab");
 w.layoutChanged({ titles: ["Test"], op: "list", saved: 0 });
 click("[data-zone=center]");
 assert.equal(sent.at(-1), "layout:center:0");
+click("[data-zone=top-left]");
+assert.equal(sent.at(-1), "layout:top-left:0");
+click("[data-zone=monitor]");
+assert.equal(sent.at(-1), "layout:monitor:0");
 click("#libraryTab");
 w.HTMLDialogElement.prototype.showModal = () => {};
 w.packagesChanged([
@@ -80,3 +84,32 @@ assert.equal(
   sent.at(-1),
   'pkg:edit:test.velo:["1000",{"theme":"b","size":42,"color":"#123456"}]',
 );
+
+// Update checks: manual button, result rendering and the release link.
+click("#checkUpdate");
+assert.equal(sent.at(-1), "updates");
+w.updateChecked({ current: "0.2.0", latest: "0.3.0", update: true });
+assert.equal(w.document.getElementById("getUpdate").hidden, false);
+click("#getUpdate");
+assert.equal(sent.at(-1), "releases");
+w.updateChecked({ current: "0.2.0", latest: "0.2.0", update: false });
+assert.equal(w.document.getElementById("getUpdate").hidden, true);
+
+// Settings bits: extensions, update checks, reserved, always on top.
+click("#home");
+click("#settings");
+const boxes = w.document.querySelectorAll("#preferences label input");
+assert.equal(boxes.length, 3);
+boxes[1].checked = true;
+boxes[1].onchange();
+click("#save");
+assert.equal(sent.at(-1), "save:1100");
+w.saved(true);
+boxes[2].checked = true;
+boxes[2].onchange();
+click("#save");
+assert.equal(sent.at(-1), "save:1101");
+w.saved(true);
+
+// Clear the pending shell-response watchdog so the test process can exit.
+w.shellChanged({ order: [], error: "" });

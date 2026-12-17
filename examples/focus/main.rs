@@ -1,1 +1,1 @@
-// Декларативный профиль: все параметры хранятся в manifest.json.
+// Declarative profile: all parameters live in manifest.json.

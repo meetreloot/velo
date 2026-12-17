@@ -6,17 +6,20 @@ publish = false
 # examples/ contains Velo packages, not standalone Rust binaries.
 autoexamples = false
 
-[target.'cfg(windows)'.dependencies]
-winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
-wry = { version = "0.50", default-features = false, features = ["os-webview"] }
-rfd = { version = "0.15", default-features = false }
+# Platform-independent logic (manifest, WASM runtime, geometry) is testable on any OS.
+[dependencies]
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 zip = { version = "4.6", default-features = false, features = ["deflate"] }
 tempfile = "3"
 wasmi = "0.46"
+
+[target.'cfg(windows)'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.50", default-features = false, features = ["os-webview"] }
+rfd = { version = "0.15", default-features = false }
 winreg = "0.55"
-windows-sys = { version = "0.59", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.59", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_Security", "Win32_Networking_WinInet"] }
 
 [profile.release]
 opt-level = "s"

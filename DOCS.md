@@ -1,37 +1,37 @@
-# Расширения Velo
+# Velo extensions
 
-`.velo` — ZIP (Store или Deflate) с файлами в корне, без внешней папки. [Готовый пример](examples/focus.velo) · [Исходники](examples/focus).
+`.velo` is a ZIP (Store or Deflate) with files at the root, no outer folder. [Ready-made example](examples/focus.velo) · [Sources](examples/focus).
 
-## Профиль Windows
+## Windows profile
 
-Создайте `manifest.json` в UTF-8 и непустой `main.rs` (для профиля достаточно комментария). Пример:
+Create a UTF-8 `manifest.json` and a non-empty `main.rs` (a comment is enough for a profile). Example:
 
 ```json
-{"id":"focus","name":"Фокус","version":"1.0","desktop":{"hide":true,"tasks":false,"dark":true,"glass":false}}
+{"id":"focus","name":"Focus","version":"1.0","desktop":{"hide":true,"tasks":false,"dark":true,"glass":false}}
 ```
 
-| Ключ `desktop` | Что означает `true` |
+| `desktop` key | What `true` means |
 |---|---|
-| `hide` | Автоматически скрывать панель задач |
-| `left` | Значки слева (Windows 11) |
-| `tasks` | Показывать кнопку представления задач |
-| `dark` | Тёмный режим оболочки |
-| `glass` | Разрешить эффекты прозрачности |
+| `hide` | Auto-hide the taskbar |
+| `left` | Icons on the left (Windows 11) |
+| `tasks` | Show the task view button |
+| `dark` | Dark shell mode |
+| `glass` | Allow transparency effects |
 
-Пропущенные параметры не предлагаются. Установка и запуск модуля сами по себе не меняют Windows. Кнопка **Профиль** показывает рекомендации, каждое изменение подтверждается отдельным нажатием. Откат доступен и после удаления пакета.
+Omitted parameters are not offered. Installing and running a module does not change Windows by itself. The **Profile** button shows recommendations; every change is confirmed with a separate click. Undo remains available even after the package is removed.
 
-Из каталога `examples/focus` в PowerShell:
+From the `examples/focus` directory in PowerShell:
 
 ```powershell
 Compress-Archive -Path manifest.json,main.rs -DestinationPath focus.zip
 Rename-Item focus.zip focus.velo
 ```
 
-Загрузите файл через **Настроить Windows → Расширения**. Пакет с тем же ID не перезаписывается. Удаление из библиотеки удаляет копию и индивидуальные настройки из `%LOCALAPPDATA%\Velo\extensions`.
+Import the file via **Customize Windows → Extensions**. Importing a package with the same ID updates it in place; individual settings and flags are kept. Removing a package from the library deletes its copy and individual settings from `%LOCALAPPDATA%\Velo\extensions`.
 
-## Вычислительные модули
+## Compute modules
 
-Для кнопки **Запуск** добавьте `main.wasm` (до 512 КиБ). Velo не компилирует исходники на машине пользователя. Пример `main.rs`:
+Add `main.wasm` (up to 512 KiB) to enable the **Run** button. Velo does not compile sources on the user's machine. Example `main.rs`:
 
 ```rust
 #[link(wasm_import_module = "velo")]
@@ -44,7 +44,7 @@ pub extern "C" fn velo_run() -> i32 {
 ```
 
 ```json
-{"id":"double","name":"Удвоение","version":"1","settings":[{"key":"number","type":"integer","default":21}]}
+{"id":"double","name":"Double","version":"1","settings":[{"key":"number","type":"integer","default":21}]}
 ```
 
 ```powershell
@@ -54,39 +54,39 @@ Compress-Archive -Path manifest.json,main.rs,main.wasm -DestinationPath double.z
 Rename-Item double.zip double.velo
 ```
 
-Ожидаемый результат на карточке: `42`. При следующем запуске создаётся новый экземпляр. Автозапуск включается в настройках модуля. Нет WASI, доступа к Windows, файлам или сети. Бюджет: 500 000 единиц топлива wasmi и 4 МиБ линейной памяти.
+Expected result on the card: `42`. Every run creates a fresh instance. Autostart is enabled in the module settings. No WASI, no access to Windows, files or the network. Budget: 500,000 wasmi fuel units and 4 MiB of linear memory.
 
-- `velo.get(index, offset) -> i32`: индекс в `settings` с нуля. Для `boolean` — 0/1, для `integer` — i32, для `string` — байт UTF-8 по смещению либо −1 за пределами строки.
-- `velo.put(code: i32)` добавляет символ Unicode к тексту результата (около 2 КиБ). Если текста нет, показывается число из `velo_run`.
-- Настройки сохраняются в `.json`, флаги — в `.options`. После изменения запустите модуль снова.
+- `velo.get(index, offset) -> i32`: zero-based index into `settings`. For `boolean` — 0/1, for `integer` — i32, for `string` — the UTF-8 byte at the offset, or −1 past the end of the string.
+- `velo.put(code: i32)` appends a Unicode character to the result text (about 2 KiB). If there is no text, the number returned by `velo_run` is shown.
+- Settings are stored in `.json`, flags in `.options`. Run the module again after changing them.
 
-## Ограничения
+## Limits
 
-До 128 записей, архив и распакованные данные — до 8 МиБ каждый. Манифест до 64 КиБ. ID и ключи: 1–64 символа `A-Z a-z 0-9 _ -`. До 64 уникальных настроек, строки до 4096 байт. Допускаются `hooks.rs`, `settings.rs`, `lib/*.rs`. Исходные файлы не исполняются. Поля `architecture`, `include`, `exclude`, `compilerOptions` — только метаданные. Структурная проверка не удостоверяет автора пакета.
+Up to 128 entries; the archive and the unpacked data are limited to 8 MiB each. Manifest up to 64 KiB. IDs and keys: 1–64 characters `A-Z a-z 0-9 _ -`. Up to 64 unique settings, strings up to 4096 bytes. `hooks.rs`, `settings.rs`, `lib/*.rs` are allowed. Source files are never executed. The `architecture`, `include`, `exclude`, `compilerOptions` fields are metadata only. Structural validation does not verify the package author.
 
-## Дополнения Velo 0.2
+## Velo 0.2 additions
 
-Манифест принимает `author`, `description`, `category` (строки) и `minBuild` (номер сборки Windows). Если сборка слишком старая, установленный пакет отображается с предупреждением; профиль и выполнение недоступны. Поиск учитывает автора и категорию. Конфликты булевых рекомендаций с включёнными профилями отмечены на карточках; выбор остаётся за пользователем.
+The manifest accepts `author`, `description`, `category` (strings) and `minBuild` (a Windows build number). If the build is too old, the installed package is shown with a warning; the profile and execution are unavailable. Search covers the author and category. Conflicts between boolean recommendations of enabled profiles are marked on the cards; the choice stays with the user.
 
-Примеры дополнительных полей массива `settings`:
+Examples of additional fields in the `settings` array:
 
 ```json
 [
-  {"key":"scale","type":"slider","min":10,"max":100,"default":50,"title":"Размер","description":"В процентах"},
+  {"key":"scale","type":"slider","min":10,"max":100,"default":50,"title":"Size","description":"In percent"},
   {"key":"tone","type":"color","default":"#4cc2ff"},
   {"key":"mode","type":"select","options":["Compact","Normal"],"default":"Normal"}
 ]
 ```
 
-`slider` — целое i32, `min < max`. `color` — строка `#RRGGBB`. `select` — одно из максимум 64 строковых значений. Для WASM действуют те же правила, что для чисел и строк. Эти поля передаются модулю и сами не изменяют Windows.
+`slider` — an i32 integer, `min < max`. `color` — a `#RRGGBB` string. `select` — one of at most 64 string values. The same rules as for numbers and strings apply to WASM. These fields are passed to the module and do not change Windows by themselves.
 
-Дополнительные ключи `desktop` (значение `true`):
+Additional `desktop` keys (value `true`):
 
-| Группа | Ключи |
+| Group | Keys |
 |---|---|
-| Панель задач | `seconds` секунды, `badges` счётчики, `monitors` все дисплеи, `animations` анимации, `search` значок поиска, `labels` раздельные кнопки |
-| Проводник | `files` расширения, `hidden` скрытые файлы, `computer` этот компьютер, `compact` компактность, `checks` флажки, `thumbs` эскизы, `separate` отдельный процесс, `status` строка состояния, `recent` недавние, `frequent` частые |
-| Рабочий стол | `icons` показать значки, `shadow` тени подписей, `selection` прозрачное выделение |
-| Оформление | `apps` тёмные приложения, `accent` акцент на панели задач |
+| Taskbar | `seconds` clock seconds, `badges` notification badges, `monitors` all displays, `animations` animations, `search` search icon, `labels` separate buttons |
+| File Explorer | `files` extensions, `hidden` hidden files, `computer` This PC, `compact` compact view, `checks` check boxes, `thumbs` thumbnails, `separate` separate process, `status` status bar, `recent` recent files, `frequent` frequent folders |
+| Desktop | `icons` show icons, `shadow` label shadows, `selection` translucent selection |
+| Appearance | `apps` dark apps, `accent` taskbar accent |
 
-Неизвестные ключи отклоняются. В Portable установленные модули лежат в `data/extensions` рядом с программой.
+Unknown keys are rejected. In Portable mode installed modules live in `data/extensions` next to the program.

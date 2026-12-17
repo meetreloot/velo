@@ -10,6 +10,14 @@ $exe = 'target/x86_64-pc-windows-msvc/release/velo.exe'
 $bytes = [IO.File]::ReadAllBytes((Resolve-Path $exe).Path)
 $pe = [BitConverter]::ToInt32($bytes, 60)
 if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw 'Expected AMD64 executable' }
+# Optional Authenticode signing: set VELO_SIGN_THUMBPRINT to a certificate in the CurrentUser store.
+if ($env:VELO_SIGN_THUMBPRINT) {
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if (!$signtool) { throw 'signtool.exe not found (install the Windows SDK)' }
+    & $signtool.FullName sign /sha1 $env:VELO_SIGN_THUMBPRINT /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $exe
+    if ($LASTEXITCODE) { throw 'Signing failed' }
+}
 New-Item -ItemType Directory portable, release | Out-Null
 Copy-Item -Path $exe, 'README.md', 'DOCS.md', 'examples/focus.velo' -Destination portable
 New-Item -ItemType File portable/portable.flag | Out-Null

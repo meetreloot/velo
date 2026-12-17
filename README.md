@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/meetreloot/velo/releases/latest"><strong>Download</strong></a> ·
-  <a href="DOCS.md">Extension guide (RU)</a> ·
+  <a href="DOCS.md">Extension guide</a> ·
   <a href="https://github.com/meetreloot/velo/issues">Report an issue</a>
 </p>
 
@@ -35,12 +35,12 @@ Choose a package from the [latest release](https://github.com/meetreloot/velo/re
 | **Setup x64** | Run the installer for your Windows account. |
 | **Portable x64** | Extract the ZIP to a writable folder and run `velo.exe`. Keep `portable.flag` beside it. |
 
-Both editions require the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The interface is currently in Russian.
+Both editions require the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-> **Before uninstalling:** Windows settings persist after Velo closes. To undo them, use **Восстановить всё** before removing Velo or its data folder.
+> **Before uninstalling:** Windows settings persist after Velo closes. To undo them, use **Restore all** before removing Velo or its data folder.
 
 ## Extensions
 
-Try the [Focus profile](examples/focus.velo) to hide the taskbar automatically, simplify its buttons, and switch to a dark theme. Import it under **Расширения → Профиль** and choose which changes to apply.
+Try the [Focus profile](examples/focus.velo) to hide the taskbar automatically, simplify its buttons, and switch to a dark theme. Import it under **Extensions → Profile** and choose which changes to apply.
 
 Velo uses its own package format. Windhawk mods are not compatible. See the [extension guide](DOCS.md) to create your own.

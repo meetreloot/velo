@@ -13,32 +13,63 @@ pub fn run(bytes: &[u8], settings: Vec<Value>) -> Result<String, String> {
     config.consume_fuel(true);
     let engine = Engine::new(&config);
     let module = Module::new(&engine, bytes).map_err(|e| e.to_string())?;
-    let limits = StoreLimitsBuilder::new().memory_size(4 << 20).memories(1)
-        .tables(1).table_elements(4096).instances(1).build();
-    let mut store = Store::new(&engine, State { limits, settings, output: String::new() });
+    let limits = StoreLimitsBuilder::new()
+        .memory_size(4 << 20)
+        .memories(1)
+        .tables(1)
+        .table_elements(4096)
+        .instances(1)
+        .build();
+    let mut store = Store::new(
+        &engine,
+        State {
+            limits,
+            settings,
+            output: String::new(),
+        },
+    );
     store.limiter(|state| &mut state.limits);
     store.set_fuel(500_000).map_err(|e| e.to_string())?;
     let mut linker = Linker::<State>::new(&engine);
-    linker.func_wrap("velo", "get", |ctx: Caller<State>, key: i32, offset: i32| -> i32 {
-        match ctx.data().settings.get(key as usize) {
-            Some(Value::Bool(v)) => i32::from(*v),
-            Some(Value::Number(v)) => v.as_i64().unwrap_or_default() as i32,
-            Some(Value::String(v)) => v.as_bytes().get(offset as usize).map_or(-1, |b| *b as i32),
-            _ => -1,
-        }
-    }).map_err(|e| e.to_string())?;
-    linker.func_wrap("velo", "put", |mut ctx: Caller<State>, code: i32| {
-        if ctx.data().output.len() < 2048 {
-            if let Some(c) = char::from_u32(code as u32) { ctx.data_mut().output.push(c); }
-        }
-    }).map_err(|e| e.to_string())?;
-    let instance = linker.instantiate(&mut store, &module)
-        .and_then(|pre| pre.start(&mut store)).map_err(|e| e.to_string())?;
-    let entry = instance.get_typed_func::<(), i32>(&store, "velo_run")
+    linker
+        .func_wrap(
+            "velo",
+            "get",
+            |ctx: Caller<State>, key: i32, offset: i32| -> i32 {
+                match ctx.data().settings.get(key as usize) {
+                    Some(Value::Bool(v)) => i32::from(*v),
+                    Some(Value::Number(v)) => v.as_i64().unwrap_or_default() as i32,
+                    Some(Value::String(v)) => {
+                        v.as_bytes().get(offset as usize).map_or(-1, |b| *b as i32)
+                    }
+                    _ => -1,
+                }
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    linker
+        .func_wrap("velo", "put", |mut ctx: Caller<State>, code: i32| {
+            if ctx.data().output.len() < 2048 {
+                if let Some(c) = char::from_u32(code as u32) {
+                    ctx.data_mut().output.push(c);
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    let instance = linker
+        .instantiate(&mut store, &module)
+        .and_then(|pre| pre.start(&mut store))
+        .map_err(|e| e.to_string())?;
+    let entry = instance
+        .get_typed_func::<(), i32>(&store, "velo_run")
         .map_err(|e| e.to_string())?;
     let value = entry.call(&mut store, ()).map_err(|e| e.to_string())?;
     let output = &store.data().output;
-    Ok(if output.is_empty() { value.to_string() } else { output.clone() })
+    Ok(if output.is_empty() {
+        value.to_string()
+    } else {
+        output.clone()
+    })
 }
 
 #[test]
