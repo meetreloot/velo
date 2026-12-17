@@ -1,5 +1,5 @@
 {
-  "name": "@velo-cli/cli",
+  "name": "@velo-cli-rust/cli",
   "version": "0.1.0",
   "description": "Velo extension toolchain: scaffold, build, sign and pack .velo packages. Bun only, no npm.",
   "type": "module",

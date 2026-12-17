@@ -21,7 +21,7 @@
 - **Hard block for broken signatures.** Packages whose signature does not match
   their content cannot be enabled, edited or run — the controls are disabled
   and the backend rejects the actions.
-- **Velo CLI (`@velo-cli/cli`, Bun only — no npm).** New `cli/` toolchain:
+- **Velo CLI (`@velo-cli-rust/cli`, Bun only — no npm).** New `cli/` toolchain:
   - `velo init <name> [--profile]` — scaffolds a compute module or a Windows
     profile with a ready manifest and `main.rs`;
   - `velo build` — compiles `main.rs` to `main.wasm` for
