@@ -16,6 +16,7 @@
 <p align="center">
   <a href="https://github.com/meetreloot/velo/releases/latest"><strong>Download</strong></a> ·
   <a href="DOCS.md">Extension guide</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/meetreloot/velo/issues">Report an issue</a>
 </p>
 
@@ -24,7 +25,7 @@
 - **Taskbar & desktop** — adjust icon alignment, grouping, clock seconds, transparency, and more.
 - **File Explorer** — show file extensions, change the start folder, or switch to compact view.
 - **Window layouts** — pin, center, and tile windows. Save a layout snapshot and restore it across sessions.
-- **Extensions** — import `.velo` profiles or run sandboxed WebAssembly modules. Signed packages show their key status, and you can pin trusted keys.
+- **Extensions** — import `.velo` profiles or run sandboxed WebAssembly modules. Signed packages show their key status, you can pin and revoke trusted keys, and unsigned packages ask for a risk confirmation before they run.
 - **Undo changes** — filter modified settings and restore their original values individually or all at once.
 
 ## Get started
@@ -44,4 +45,4 @@ Both editions require the [Microsoft Edge WebView2 Runtime](https://developer.mi
 
 Try the [Focus profile](examples/focus.velo) to hide the taskbar automatically, simplify its buttons, and switch to a dark theme. Import it under **Extensions → Profile** and choose which changes to apply.
 
-Velo uses its own package format. Windhawk mods are not compatible. Build yours with the Bun-based CLI in [`cli`](cli) (`velo init → build → sign → pack`) — see the [extension guide](DOCS.md). Unsigned packages ask for a risk confirmation before they run.
+Velo uses its own package format. Windhawk mods are not compatible. Build yours with the Bun-based CLI in [`cli`](cli) (`velo init → build → sign → pack`) — see the [extension guide](DOCS.md) and the [changelog](CHANGELOG.md) for what shipped in 0.2.1.
