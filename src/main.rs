@@ -7,6 +7,7 @@ mod install;
 mod manifest;
 mod prefs;
 mod runtime;
+mod theme;
 mod trust;
 
 #[cfg(windows)]

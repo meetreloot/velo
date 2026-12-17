@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.3.0] - 2026-12-17
+
+### Added
+
+- **App themes.** Preferences → **Appearance**: three built-in palettes
+  (Dark, Light, Midnight) plus up to 32 custom themes. The theme editor
+  (name, background, panels, text, secondary text, accent) previews every
+  change live; Cancel restores the saved theme. Themes persist in `theme.v1`
+  next to the settings and can be **exported to / imported from** a JSON file
+  (validated and size-capped on import). Readable accent-button text and the
+  light/dark scheme for native controls are derived from the palette
+  automatically.
+- **Desktop preview.** A "Preview" toggle in the Windows tab shows a schematic
+  desktop mockup — taskbar alignment, dark/light shell, search and task-view
+  buttons, clock seconds, button labels, transparency, auto-hide and desktop
+  icons. Checkbox changes preview optimistically and reconcile with the value
+  Windows confirms.
+
+### Changed
+
+- **Smaller distributions.** Release profile now uses `opt-level = "z"`;
+  the installer compresses with `lzma2/ultra64`; wizard bitmaps were reduced
+  to 2× logical size (~800 KiB less raw payload).
+- **Lower resource usage.** WebView2 switches to the *Low* memory usage level
+  while the Velo window is unfocused and back to *Normal* on focus (no-op on
+  runtimes older than 114). The logo is embedded in the executable — the UI
+  no longer makes network requests to load branding images.
+- **Less registry work.** Shell backup paths are resolved once per parameter
+  instead of up to three times per refresh (noticeable in Portable mode,
+  where each resolution reads `MachineGuid`).
+- **Theme-safe UI core.** Settings-bit toggles and the settings search are
+  scoped to the Extensions tab, so new preference tabs cannot shift them.
+
+### Fixed
+
+- **Late save responses.** A backend answer arriving after the settings-save
+  watchdog fired no longer corrupts the stored settings bits (previously
+  `stored` could become `null` and break the settings screen).
+
 ## [0.2.1] - 2026-12-17
 
 ### Added

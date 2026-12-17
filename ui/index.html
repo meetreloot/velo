@@ -5,17 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Velo</title>
 <style>/*CSS*/</style>
+<style>/*THEME*/</style>
 </head>
 <body>
 <header>
-  <div><img draggable="false" alt="" src="https://i.postimg.cc/RVCsy8JR/7746bf42-7110-4f24-90d4-a5dc8a6784af.png"><span id="caption">Velo</span></div>
+  <div><img class="logo" draggable="false" alt=""><span id="caption">Velo</span></div>
   <button id="min" aria-label="Minimize">─</button><button id="max" aria-label="Maximize or restore">□</button>
   <button id="close" aria-label="Close window"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9m0-9-9 9"/></svg></button>
 </header>
 <main>
   <section>
     <div class="brand">
-      <img draggable="false" alt="" src="https://i.postimg.cc/RVCsy8JR/7746bf42-7110-4f24-90d4-a5dc8a6784af.png">
+      <img class="logo" draggable="false" alt="">
       <div><h1>Velo</h1><small>Version {{VERSION}} · {{MODE}}</small></div>
     </div>
     <button id="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.25a2.5 2.5 0 0 1 4.8.9c0 1.6-2.3 2.1-2.3 3.4M12 17v.1"/></svg>About</button>
@@ -30,6 +31,7 @@
   <aside>
     <div class="search"><input id="query" type="search" placeholder="Search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div>
     <button data-tab="extensions"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Extensions</button>
+    <button data-tab="appearance"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18c-1.5 0-2-1-1.4-2.2.7-1.4.2-2.8-1.6-2.8H7a4 4 0 0 1-4-4c0-5 4-9 9-9zM8.5 9v.1M12 7v.1M15.5 9v.1M16.5 13v.1"/></svg>Appearance</button>
     <button data-tab="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7v.2"/></svg>About Velo</button>
   </aside>
   <article id="extensions">
@@ -48,9 +50,17 @@
     </div>
     <p id="empty" hidden>Nothing matches your query.</p>
   </article>
+  <article id="appearance" hidden>
+    <h1>Appearance</h1>
+    <p>Choose a Velo theme or create your own. Edits preview instantly; the Windows theme is separate, under Windows → Appearance.</p>
+    <h2>Themes</h2>
+    <div id="themes"></div>
+    <div class="actions"><button id="newTheme">New theme</button><button id="importTheme">Import from file…</button></div>
+    <small id="themeStatus" role="status"></small>
+  </article>
   <article id="info" hidden>
     <h1>About Velo</h1><p>Information about the app and the current build.</p>
-    <div class="brand"><img alt="" src="https://i.postimg.cc/RVCsy8JR/7746bf42-7110-4f24-90d4-a5dc8a6784af.png"><div>Velo<small>Version {{VERSION}} · {{MODE}}</small></div></div>
+    <div class="brand"><img class="logo" alt=""><div>Velo<small>Version {{VERSION}} · {{MODE}}</small></div></div>
     <div class="card">Description<small>Velo is a Windows personalization app inspired by Windhawk. Tune the taskbar, appearance and extensions in one window.</small></div>
     <div class="card">Platform<small>Windows · Rust · Microsoft Edge WebView2</small></div>
     <div class="card">Updates<small id="updateStatus">Check whether a newer version is available.</small>
@@ -75,6 +85,17 @@
       <select id="group" aria-label="Windows section"><option value="">All sections</option></select>
       <input type="search" id="filter" placeholder="Search settings · Ctrl+F" aria-label="Search settings">
       <button id="modified" aria-pressed="false">Modified</button>
+      <button id="previewToggle" aria-pressed="false">Preview</button>
+    </div>
+    <div id="preview" hidden>
+      <div id="pvDesktop">
+        <div id="pvIcons"><span></span><span></span><span></span></div>
+        <div id="pvTaskbar">
+          <div id="pvApps"><b class="start"></b><span id="pvSearch"></span><span id="pvTaskview"></span><b></b><b></b></div>
+          <span id="pvClock">12:45<span id="pvSeconds">:30</span></span>
+        </div>
+      </div>
+      <small>Schematic preview of the settings below; the real desktop may differ.</small>
     </div>
     <small id="profile"></small>
     <p>Changes apply to your user account and persist after Velo closes.</p>
@@ -138,6 +159,14 @@
   <p id="riskText"></p>
   <label class="card">Don't ask again for this package<small>Also allows it to run on startup</small><input type="checkbox" id="riskSkip"></label>
   <footer><button id="riskCancel">Cancel</button><button id="riskContinue">Continue anyway</button></footer>
+</dialog>
+<dialog id="themeEditor" aria-labelledby="themeTitle">
+  <h2 id="themeTitle">New theme</h2>
+  <label class="card">Name<input id="themeName" type="text" maxlength="40" autocomplete="off"></label>
+  <div id="themeColors"></div>
+  <small>Changes preview live. Cancel restores the saved theme.</small>
+  <small id="themeError" role="alert"></small>
+  <footer><button id="themeDelete" hidden>Delete</button><button id="themeCancel">Cancel</button><button id="themeSave">Save theme</button></footer>
 </dialog>
 <script>/*JS*/</script>
 </body></html>

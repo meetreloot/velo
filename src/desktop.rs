@@ -87,6 +87,77 @@ impl App {
             let _ = view.evaluate_script(&script);
         }
     }
+
+    /// Theme actions run on the UI thread: the files are tiny and the native
+    /// file dialogs must stay here anyway.
+    fn theme(&self, action: &str, host: &Window) {
+        use crate::theme::{Store, Theme};
+        if let Some(payload) = action.strip_prefix("save:") {
+            let ok = Store::parse(payload).is_some_and(|store| crate::theme::save(&store).is_ok());
+            if !ok {
+                crate::log::line("theme save rejected or failed");
+            }
+            self.evaluate(format!("themeSaved({ok})"));
+            return;
+        }
+        if action == "import" {
+            let Some(path) = rfd::FileDialog::new()
+                .set_parent(host)
+                .add_filter("Velo theme", &["json"])
+                .pick_file()
+            else {
+                return;
+            };
+            let result = (|| -> Result<Store, String> {
+                let data = fs::read(&path).map_err(|e| e.to_string())?;
+                if data.len() > 64 * 1024 {
+                    return Err("Theme file is too large".into());
+                }
+                let theme: Theme = serde_json::from_slice(&data)
+                    .map_err(|_| "Not a Velo theme file".to_string())?;
+                if !theme.valid() || crate::theme::is_builtin(&theme.name) {
+                    return Err("Invalid theme name or colors".into());
+                }
+                let mut store = crate::theme::load();
+                store.custom.retain(|t| t.name != theme.name);
+                if store.custom.len() >= crate::theme::MAX_CUSTOM {
+                    return Err("Theme limit reached; delete a theme first".into());
+                }
+                store.custom.push(theme.clone());
+                store.active = theme.name;
+                crate::theme::save(&store).map_err(|e| e.to_string())?;
+                Ok(store)
+            })();
+            let script = match result {
+                Ok(store) => format!(
+                    "themeChanged({})",
+                    serde_json::to_string(&store).unwrap_or_default()
+                ),
+                Err(err) => format!("themeChanged({})", serde_json::json!(err)),
+            };
+            self.evaluate(script);
+            return;
+        }
+        if let Some(name) = action.strip_prefix("export:") {
+            let Some(theme) = crate::theme::load().find(name) else {
+                self.evaluate("themeExported(false)".into());
+                return;
+            };
+            let Some(path) = rfd::FileDialog::new()
+                .set_parent(host)
+                .set_file_name(format!("{}.json", theme.name))
+                .add_filter("Velo theme", &["json"])
+                .save_file()
+            else {
+                return;
+            };
+            let ok = serde_json::to_vec_pretty(&theme)
+                .map_err(std::io::Error::other)
+                .and_then(|data| fs::write(path, data))
+                .is_ok();
+            self.evaluate(format!("themeExported({ok})"));
+        }
+    }
 }
 
 impl ApplicationHandler<String> for App {
@@ -115,6 +186,13 @@ impl ApplicationHandler<String> for App {
             .filter(|v| valid(v))
             .unwrap_or_else(|| "1000".into());
         apply_pin(&window, &bits);
+        let themes = crate::theme::load();
+        // Embedded inside a single-quoted JS string: escape quotes and '<'
+        // so user theme names cannot break out of the string or the script tag.
+        let themes_json = serde_json::to_string(&themes)
+            .unwrap_or_else(|_| r#"{"active":"Dark","custom":[]}"#.into())
+            .replace('\'', "\\u0027")
+            .replace('<', "\\u003c");
         let html = include_str!("../ui/index.html")
             .replace(
                 "{{MODE}}",
@@ -126,7 +204,9 @@ impl ApplicationHandler<String> for App {
             )
             .replace("{{VERSION}}", env!("CARGO_PKG_VERSION"))
             .replace("/*CSS*/", include_str!("../ui/style.css"))
+            .replace("/*THEME*/", &themes.active().css())
             .replace("/*JS*/", include_str!("../ui/app.js"))
+            .replace("{{THEME}}", &themes_json)
             .replace("{{BITS}}", &bits);
         self.context = Some(wry::WebContext::new(
             config().map(|p| p.with_file_name("WebView2")),
@@ -269,6 +349,7 @@ impl ApplicationHandler<String> for App {
             }
             cmd if cmd.starts_with("pkg:") => self.dispatch(Job::Packages(cmd[4..].into(), None)),
             cmd if cmd.starts_with("keys:") => self.dispatch(Job::Keys(cmd[5..].into())),
+            cmd if cmd.starts_with("theme:") => self.theme(&cmd[6..], host),
             cmd if cmd.starts_with("layout:") => {
                 let result = self.layout.handle(&cmd[7..]);
                 self.evaluate(format!("layoutChanged({result})"));
@@ -336,8 +417,21 @@ impl ApplicationHandler<String> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        if matches!(event, WindowEvent::CloseRequested) {
-            event_loop.exit();
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            // Let WebView2 trim its caches while the window is in the background.
+            // A no-op on runtimes older than 114.0.1823.32.
+            WindowEvent::Focused(focused) => {
+                if let Some(view) = &self.view {
+                    use wry::{MemoryUsageLevel, WebViewExtWindows};
+                    let _ = view.set_memory_usage_level(if focused {
+                        MemoryUsageLevel::Normal
+                    } else {
+                        MemoryUsageLevel::Low
+                    });
+                }
+            }
+            _ => {}
         }
     }
 }

@@ -121,11 +121,10 @@ impl Preference {
             .with_file_name(format!("shell-{}.json", self.id)))
     }
 
-    fn apply(&self, action: &str) -> io::Result<()> {
-        let path = self.backup()?;
+    fn apply(&self, action: &str, path: &std::path::Path) -> io::Result<()> {
         let before = self.read()?;
         if action == "restore" {
-            let original: Option<u32> = serde_json::from_slice(&fs::read(&path)?)?;
+            let original: Option<u32> = serde_json::from_slice(&fs::read(path)?)?;
             if original.is_some_and(|n| !self.valid(n)) || (self.id == "hide" && original.is_none())
             {
                 return Err(io::Error::other("Invalid backup"));
@@ -141,7 +140,7 @@ impl Preference {
             fs::create_dir_all(dir)?;
             let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
             serde_json::to_writer(&mut tmp, &before)?;
-            tmp.persist_noclobber(&path).map_err(|e| e.error)?;
+            tmp.persist_noclobber(path).map_err(|e| e.error)?;
         }
         self.write(Some(if action == "on" { self.on } else { self.off }))
     }
@@ -159,17 +158,26 @@ pub fn handle(command: &str) -> Value {
         if !supported(version, pref) {
             continue;
         }
+        // Resolve the backup path once per parameter: in portable mode each
+        // resolution reads the registry, and handle() used to do it three times.
+        let backup = pref.backup();
+        let has_backup = backup.as_ref().is_ok_and(|p| p.is_file());
         // Apply failures are reported per parameter so a restore-all run keeps every error.
         let mut failure = None;
-        if command == "restore" && pref.backup().is_ok_and(|p| p.is_file()) {
-            if let Err(e) = pref.apply("restore") {
+        if command == "restore" && has_backup {
+            if let Err(e) = pref.apply("restore", backup.as_ref().unwrap()) {
                 failure = Some(e.to_string());
             }
         }
         if let Some((id, action)) = command.split_once(':') {
             if id == pref.id {
-                if let Err(e) = pref.apply(action) {
-                    failure = Some(e.to_string());
+                match &backup {
+                    Ok(path) => {
+                        if let Err(e) = pref.apply(action, path) {
+                            failure = Some(e.to_string());
+                        }
+                    }
+                    Err(e) => failure = Some(e.to_string()),
                 }
             }
         }
@@ -178,7 +186,7 @@ pub fn handle(command: &str) -> Value {
         }
         result[pref.id] = match pref.read() {
             Ok(raw) => json!({"on": raw.unwrap_or(pref.default) == pref.on,
-                "backup": pref.backup().is_ok_and(|p| p.is_file())}),
+                "backup": backup.as_ref().is_ok_and(|p| p.is_file())}),
             Err(err) => json!({"error": err.to_string()}),
         };
         if let Some(e) = failure {
